@@ -1,0 +1,645 @@
+{
+  "id": "golden",
+  "displayName": "Golden",
+  "model": "quaternius-shiba",
+  "scale": 0.155,
+  "yawToFaceRightDegrees": 90,
+  "colors": {
+    "Main": "#D49A32",
+    "Main_Light": "#F0D08C"
+  },
+  "states": {
+    "idle": {
+      "clip": "Idle"
+    },
+    "lookAround": {
+      "clip": "Idle_2"
+    },
+    "sniff": {
+      "clip": "Idle_2_HeadLow"
+    },
+    "walk": {
+      "clip": "Walk"
+    },
+    "run": {
+      "clip": "Gallop"
+    },
+    "jump": {
+      "clip": "Jump_ToIdle",
+      "loop": false
+    },
+    "sit": {
+      "clip": "Idle",
+      "pose": "sit"
+    },
+    "lie": {
+      "clip": "Idle",
+      "pose": "lie"
+    },
+    "sleep": {
+      "clip": "Idle",
+      "pose": "sleep",
+      "speed": 0.5
+    },
+    "happy": {
+      "clip": "Idle"
+    },
+    "bark": {
+      "clip": "Idle"
+    },
+    "alert": {
+      "clip": "Idle"
+    },
+    "dragged": {
+      "clip": "Idle",
+      "pose": "dangle"
+    },
+    "falling": {
+      "clip": "Idle",
+      "pose": "dangle"
+    }
+  },
+  "poses": {
+    "sit": {
+      "blend": 0.6,
+      "turns": [
+        {
+          "joint": "Body",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 32
+        },
+        {
+          "joint": "Neck1",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -12
+        },
+        {
+          "joint": "Head",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -14
+        },
+        {
+          "joint": "FrontShoulder.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -32
+        },
+        {
+          "joint": "FrontShoulder.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -32
+        },
+        {
+          "joint": "BackLeg.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 15
+        },
+        {
+          "joint": "BackLeg.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 15
+        },
+        {
+          "joint": "BackUpperLeg.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -45
+        },
+        {
+          "joint": "BackUpperLeg.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -45
+        },
+        {
+          "joint": "BackLowerLeg.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 61
+        },
+        {
+          "joint": "BackLowerLeg.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 61
+        },
+        {
+          "joint": "Tail1",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -40
+        }
+      ]
+    },
+    "lie": {
+      "blend": 0.8,
+      "turns": [
+        {
+          "joint": "Body",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 4
+        },
+        {
+          "joint": "Neck1",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -8
+        },
+        {
+          "joint": "FrontShoulder.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 84
+        },
+        {
+          "joint": "FrontShoulder.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 84
+        },
+        {
+          "joint": "FrontLowerLeg.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -4
+        },
+        {
+          "joint": "FrontLowerLeg.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -4
+        },
+        {
+          "joint": "BackLeg.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 47
+        },
+        {
+          "joint": "BackLeg.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 47
+        },
+        {
+          "joint": "BackUpperLeg.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -72
+        },
+        {
+          "joint": "BackUpperLeg.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -72
+        },
+        {
+          "joint": "BackLowerLeg.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 88
+        },
+        {
+          "joint": "BackLowerLeg.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 88
+        },
+        {
+          "joint": "Tail1",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -50
+        }
+      ]
+    },
+    "sleep": {
+      "blend": 1.2,
+      "turns": [
+        {
+          "joint": "Body",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 4
+        },
+        {
+          "joint": "Neck1",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -25
+        },
+        {
+          "joint": "Neck2",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -15
+        },
+        {
+          "joint": "Head",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -20
+        },
+        {
+          "joint": "FrontShoulder.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 84
+        },
+        {
+          "joint": "FrontShoulder.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 84
+        },
+        {
+          "joint": "FrontLowerLeg.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -4
+        },
+        {
+          "joint": "FrontLowerLeg.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -4
+        },
+        {
+          "joint": "BackLeg.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 47
+        },
+        {
+          "joint": "BackLeg.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 47
+        },
+        {
+          "joint": "BackUpperLeg.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -72
+        },
+        {
+          "joint": "BackUpperLeg.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -72
+        },
+        {
+          "joint": "BackLowerLeg.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 88
+        },
+        {
+          "joint": "BackLowerLeg.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 88
+        },
+        {
+          "joint": "Tail1",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -50
+        }
+      ]
+    },
+    "dangle": {
+      "blend": 0.25,
+      "ground": false,
+      "turns": [
+        {
+          "joint": "Body",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 24
+        },
+        {
+          "joint": "Neck1",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -10
+        },
+        {
+          "joint": "Head",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -8
+        },
+        {
+          "joint": "FrontShoulder.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -14
+        },
+        {
+          "joint": "FrontShoulder.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -14
+        },
+        {
+          "joint": "FrontLowerLeg.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 14
+        },
+        {
+          "joint": "FrontLowerLeg.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 14
+        },
+        {
+          "joint": "BackLeg.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -16
+        },
+        {
+          "joint": "BackLeg.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -16
+        },
+        {
+          "joint": "BackUpperLeg.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 18
+        },
+        {
+          "joint": "BackUpperLeg.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 18
+        },
+        {
+          "joint": "BackLowerLeg.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -14
+        },
+        {
+          "joint": "BackLowerLeg.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -14
+        },
+        {
+          "joint": "Tail1",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -45
+        }
+      ]
+    }
+  },
+  "bones": {
+    "body": "Body",
+    "head": "Head",
+    "neck": [
+      "Neck1",
+      "Neck2",
+      "Neck3"
+    ],
+    "tail": [
+      "Tail1",
+      "Tail2",
+      "Tail3"
+    ],
+    "tailWagAxis": [
+      0,
+      1,
+      0
+    ],
+    "feet": [
+      [
+        "IKFrontLeg.L",
+        "FrontLowerLeg.L"
+      ],
+      [
+        "IKFrontLeg.R",
+        "FrontLowerLeg.R"
+      ],
+      [
+        "IKBackLeg.L",
+        "BackLowerLeg.L"
+      ],
+      [
+        "IKBackLeg.R",
+        "BackLowerLeg.R"
+      ]
+    ],
+    "ears": [
+      "Ear1.L",
+      "Ear1.R"
+    ]
+  },
+  "personality": {
+    "restfulness": 0.5,
+    "zoomies": 0.1,
+    "roaming": 0.5,
+    "sleepiness": 0.5,
+    "curiosity": 0.95,
+    "affection": 0.95,
+    "bounce": 0.2,
+    "drama": 1.0
+  },
+  "sounds": {
+    "bark": "bark-golden.wav"
+  },
+  "shape": [
+    {
+      "joint": "Ear1.L",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "degrees": -105
+    },
+    {
+      "joint": "Ear1.R",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "degrees": 105
+    }
+  ]
+}

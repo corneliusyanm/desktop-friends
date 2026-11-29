@@ -26,6 +26,10 @@ struct PetDefinition: Decodable, Equatable, Sendable {
     var walkSpeed: Float?
     var runSpeed: Float?
     var personality: Personality
+    /// Stretch in pet space [length, height, width], for breed shapes (a corgi is long and low).
+    var stretch: [Float]?
+    /// Joint turns that are always on, for breed shapes (floppy ears).
+    var shape: [PoseRecipe.Turn]?
     /// Sound files in `Resources/Sounds/` by event ("bark"). Optional; missing means silent.
     var sounds: [String: String]?
 
@@ -72,6 +76,8 @@ struct PetDefinition: Decodable, Equatable, Sendable {
         var tail: [String]
         /// Axis in pet space the tail swings around. [0, 1, 0] swings it side to side.
         var tailWagAxis: [Float]
+        /// Ear joints (their bases), perked when the pet is alert.
+        var ears: [String]?
         /// Paw joints that are not children of their legs (IK style rigs), each with the leg
         /// joint it follows in procedural poses: [paw, leg].
         var feet: [[String]]?
@@ -89,6 +95,12 @@ struct PetDefinition: Decodable, Equatable, Sendable {
         var sleepiness: Double = 0.5
         /// Stops to watch the cursor when it is near.
         var curiosity: Double = 0.6
+        /// Comes over to the cursor and enjoys petting more.
+        var affection: Double = 0.3
+        /// Bouncy trot (0 = none).
+        var bounce: Double = 0
+        /// How big the bark is (1 = normal).
+        var drama: Double = 1
 
         init() {}
 
@@ -100,10 +112,13 @@ struct PetDefinition: Decodable, Equatable, Sendable {
             roaming = try c.decodeIfPresent(Double.self, forKey: .roaming) ?? defaults.roaming
             sleepiness = try c.decodeIfPresent(Double.self, forKey: .sleepiness) ?? defaults.sleepiness
             curiosity = try c.decodeIfPresent(Double.self, forKey: .curiosity) ?? defaults.curiosity
+            affection = try c.decodeIfPresent(Double.self, forKey: .affection) ?? defaults.affection
+            bounce = try c.decodeIfPresent(Double.self, forKey: .bounce) ?? defaults.bounce
+            drama = try c.decodeIfPresent(Double.self, forKey: .drama) ?? defaults.drama
         }
 
         private enum CodingKeys: String, CodingKey {
-            case restfulness, zoomies, roaming, sleepiness, curiosity
+            case restfulness, zoomies, roaming, sleepiness, curiosity, affection, bounce, drama
         }
     }
 

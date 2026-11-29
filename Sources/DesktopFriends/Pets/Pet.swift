@@ -55,6 +55,9 @@ struct Rig {
     let head: Int?
     let neck: [Int]
     let tail: [Int]
+    let ears: [Int]
+    /// Always-on joint turns for the breed's shape.
+    let shape: [Turn]
     let tailWagAxis: SIMD3<Float>
     let recipes: [String: Recipe]
     /// Lowest paw joint height at rest, in model units. Grounding puts paws back here.
@@ -180,18 +183,34 @@ final class Pet {
             head: definition.bones.head.flatMap(index.joint(named:)),
             neck: (definition.bones.neck ?? []).compactMap(index.joint(named:)),
             tail: definition.bones.tail.compactMap(index.joint(named:)),
+            ears: (definition.bones.ears ?? []).compactMap(index.joint(named:)),
+            shape: (definition.shape ?? []).compactMap { turn in
+                guard let j = index.joint(named: turn.joint), turn.axis.count == 3 else { return nil }
+                return Rig.Turn(joint: j, axis: simd_normalize(SIMD3(turn.axis[0], turn.axis[1], turn.axis[2])),
+                                radians: turn.degrees * .pi / 180)
+            }.sorted { $0.joint < $1.joint },
             tailWagAxis: axis.count == 3 ? simd_normalize(SIMD3(axis[0], axis[1], axis[2])) : [0, 1, 0],
             recipes: recipes,
             restFootHeight: restFootHeight,
             groundSpeeds: groundSpeeds)
     }
 
-    /// Model to world: place, turn, then the fixed model turn and scale.
+    /// Model to world: place, turn, breed stretch, then the fixed model turn and scale.
     var modelMatrix: simd_float4x4 {
-        .translation(position)
+        let s = definition.stretch ?? [1, 1, 1]
+        let stretch = simd_float4x4(diagonal: SIMD4(s.count == 3 ? s[0] : 1, s.count == 3 ? s[1] : 1, s.count == 3 ? s[2] : 1, 1))
+        return .translation(position)
             * .rotation(simd_quatf(angle: yaw, axis: [0, 1, 0]))
+            * stretch
             * .rotation(baseRotation)
             * .scale(definition.scale)
+    }
+
+    /// Applies the breed's always-on joint turns (for example floppy ears).
+    func applyShape(to pose: inout [JointPose]) {
+        for turn in rig.shape {
+            rotate(joint: turn.joint, in: &pose, by: turn.radians, aroundPetAxis: turn.axis)
+        }
     }
 
     /// Ground speed in meters per second for "walk" or "run": pet.json's value, else measured

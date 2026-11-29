@@ -33,6 +33,14 @@ final class StripRenderer {
     private let shadowPipeline: MTLRenderPipelineState
     private let heartPipeline: MTLRenderPipelineState
     private var hearts: [Heart] = []
+    private var props: [Prop] = []
+
+    /// A treat or ball on the ground. It drops in, bounces a little, and fades after a while.
+    private struct Prop {
+        var x: Float
+        var age: Float = 0
+        var treat: Bool
+    }
 
     /// A heart floating up after petting (world meters, seconds).
     private struct Heart {
@@ -228,7 +236,11 @@ final class StripRenderer {
     // MARK: Hearts
 
     /// True while hearts are still floating (the strip keeps drawing at full rate).
-    var hasHearts: Bool { !hearts.isEmpty }
+    var hasHearts: Bool { !hearts.isEmpty || !props.isEmpty }
+
+    func dropProp(atX x: Float, treat: Bool) {
+        props.append(Prop(x: x, treat: treat))
+    }
 
     /// Releases a heart near a world point (above a pet's head).
     func spawnHeart(near point: SIMD3<Float>) {
@@ -248,6 +260,11 @@ final class StripRenderer {
             hearts[i].position.x += sin(hearts[i].age * 6 + Float(i)) * 0.03 * t
         }
         hearts.removeAll { $0.age >= $0.life }
+        for i in props.indices { props[i].age += t }
+        // Gone once a pet reaches it (after the drop), or after 8 seconds.
+        props.removeAll { prop in
+            prop.age > 8 || (prop.age > 0.6 && pets.contains { abs($0.position.x - prop.x) < 0.32 })
+        }
     }
 
     // MARK: Drawing
@@ -321,16 +338,23 @@ final class StripRenderer {
                 type: .triangle, indexCount: pet.asset.indexCount, indexType: .uint32,
                 indexBuffer: pet.asset.indexBuffer, indexBufferOffset: 0)
         }
-        if !hearts.isEmpty {
+        if !hearts.isEmpty || !props.isEmpty {
             struct HeartUniforms { var viewProjection: simd_float4x4; var right: SIMD4<Float>; var up: SIMD4<Float> }
             struct HeartInstance { var center: SIMD4<Float>; var color: SIMD4<Float> }
             var uniforms = HeartUniforms(viewProjection: viewProjection, right: SIMD4(cameraRight, 0), up: SIMD4(cameraUp, 0))
-            let instances = hearts.map { h -> HeartInstance in
+            var instances = hearts.map { h -> HeartInstance in
                 let k = h.age / h.life
                 let grow = min(1, h.age / 0.2)
                 let fade = 1 - max(0, (k - 0.6) / 0.4)
                 return HeartInstance(center: SIMD4(h.position, h.size * (0.6 + 0.4 * grow)),
                                      color: SIMD4(0.95, 0.16, 0.32, fade))
+            }
+            for prop in props {
+                // Drop in from above with two small bounces.
+                let bounce = abs(cos(prop.age * 7)) * max(0, 0.35 - prop.age * 0.5)
+                let size: Float = prop.treat ? 0.022 : 0.04
+                let color: SIMD4<Float> = prop.treat ? SIMD4(0.45, 0.25, 0.1, 2) : SIMD4(0.9, 0.2, 0.15, 2)
+                instances.append(HeartInstance(center: SIMD4(prop.x, size + bounce, 0.12, size), color: color))
             }
             encoder.setRenderPipelineState(heartPipeline)
             encoder.setDepthStencilState(shadowDepth)

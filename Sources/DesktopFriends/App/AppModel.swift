@@ -1,24 +1,81 @@
 import AppKit
 import Observation
+import ServiceManagement
 
-/// App-wide state shown in the menu bar.
+/// App-wide state shown in the menu bar and the settings window, and the glue between the
+/// overlay, the watcher, the focus timer and the stats.
 @MainActor
 @Observable
 final class AppModel {
     private(set) var dogsVisible = true
     private(set) var walksOnScreenEdge: Bool
-    @ObservationIgnored private let settings = SettingsStore()
+    private(set) var soundMuted: Bool
+    private(set) var soundVolume: Float
+    private(set) var snoozesLeft = 0
+    private(set) var snoozedUntil: Date?
+    private(set) var permissionNeededFor: String?
+    private(set) var stage: EscalationStage = .calm
+    private(set) var focusText: String?
+    private(set) var launchAtLogin = false
+    private(set) var launchAtLoginError: String?
+    /// Bumped whenever stats or the watcher config change, so views refresh.
+    private(set) var revision = 0
+
+    @ObservationIgnored let settings = SettingsStore()
+    @ObservationIgnored let stats: StatsStore
+    @ObservationIgnored private let sound: SoundPlayer
     @ObservationIgnored private var overlay: OverlayController?
+    @ObservationIgnored private(set) var watcher: WatcherController?
+    @ObservationIgnored private var focus = FocusTimer()
+    @ObservationIgnored private var focusTimer: Timer?
+    @ObservationIgnored private var buffers: [String: TextBuffer] = [:]
+
+    /// The text behind one of the settings lists (made once, then kept while the app runs).
+    func buffer(_ key: String, _ lines: [String]) -> TextBuffer {
+        if let existing = buffers[key] { return existing }
+        let made = TextBuffer(lines.joined(separator: "\n"))
+        buffers[key] = made
+        return made
+    }
 
     init() {
-        walksOnScreenEdge = settings.settings.ground == .screenEdge
+        let saved = settings.settings
+        walksOnScreenEdge = saved.ground == .screenEdge
+        soundMuted = saved.soundMuted
+        soundVolume = saved.soundVolume
+        stats = StatsStore(fileURL: settings.fileURL?.deletingLastPathComponent().appending(path: "stats.json"))
+        sound = SoundPlayer(resources: DebugOptions.resources)
+        sound.muted = saved.soundMuted
+        sound.volume = saved.soundVolume
     }
 
     func start() {
-        let overlay = OverlayController(settings: settings)
+        let overlay = OverlayController(settings: settings, sound: sound)
         overlay.start()
         self.overlay = overlay
+
+        let watcher = WatcherController(settings: settings, stats: stats, sound: sound)
+        watcher.onEscalation = { [weak self] event in
+            self?.overlay?.handle(event)
+        }
+        watcher.onReturn = { [weak self] in self?.overlay?.greetReturn() }
+        watcher.onChange = { [weak self] in self?.refresh() }
+        watcher.start()
+        self.watcher = watcher
+        launchAtLogin = SMAppService.mainApp.status == .enabled
+        refresh()
     }
+
+    private func refresh() {
+        guard let watcher else { return }
+        snoozesLeft = watcher.snoozesLeft
+        snoozedUntil = watcher.isSnoozed ? watcher.snooze.until : nil
+        permissionNeededFor = watcher.needsPermissionFor
+        stage = watcher.engine.stage
+        revision += 1
+    }
+
+    // MARK: Menu actions
 
     func toggleDogs() {
         dogsVisible.toggle()
@@ -29,5 +86,93 @@ final class AppModel {
         settings.update { $0.ground = on ? .screenEdge : .dockTop }
         walksOnScreenEdge = on
         overlay?.groundChanged()
+    }
+
+    func setSoundMuted(_ muted: Bool) {
+        settings.update { $0.soundMuted = muted }
+        soundMuted = muted
+        sound.muted = muted
+    }
+
+    func setSoundVolume(_ volume: Float) {
+        settings.update { $0.soundVolume = volume }
+        soundVolume = volume
+        sound.volume = volume
+    }
+
+    func giveTreat() { overlay?.giveTreat() }
+    func throwBall() { overlay?.throwBall() }
+
+    func takeBreak() {
+        watcher?.startSnooze()
+        refresh()
+    }
+
+    var watcherConfig: WatcherConfig { watcher?.config ?? settings.settings.watcher }
+
+    func updateWatcher(_ change: (inout WatcherConfig) -> Void) {
+        watcher?.update(change)
+        refresh()
+    }
+
+    // MARK: Focus timer
+
+    var isFocusing: Bool { focus.phase == .focusing }
+
+    func startFocus(minutes: Int) {
+        focus.start(minutes: minutes)
+        overlay?.setNapping(true)
+        focusText = focus.remainingText
+        focusTimer?.invalidate()
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.focusTick() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        focusTimer = timer
+    }
+
+    func cancelFocus() {
+        focus.cancel()
+        endFocus()
+    }
+
+    private func focusTick() {
+        if case .finished(let minutes)? = focus.update(dt: 1) {
+            stats.recordFocusSession(minutes: Double(minutes))
+            focus.acknowledge()
+            endFocus()
+        } else {
+            focusText = focus.remainingText
+        }
+    }
+
+    private func endFocus() {
+        focusTimer?.invalidate()
+        focusTimer = nil
+        focusText = nil
+        overlay?.setNapping(false)
+        revision += 1
+    }
+
+    // MARK: Launch at login (opt in)
+
+    func setLaunchAtLogin(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            launchAtLoginError = nil
+        } catch {
+            launchAtLoginError = error.localizedDescription
+        }
+        launchAtLogin = SMAppService.mainApp.status == .enabled
+    }
+
+    // MARK: About
+
+    func showAbout() {
+        NSApp.activate(ignoringOtherApps: true)
+        let credits = NSAttributedString(
+            string: "Dog model and animations by Quaternius (quaternius.com), CC0.\nNo network, no tracking. Everything stays on this Mac.",
+            attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits, .applicationName: "Desktop Friends"])
     }
 }

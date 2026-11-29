@@ -30,6 +30,32 @@ enum SnapshotRunner {
             try renderClipSheet(into: folder, device: device, resources: resources)
             return
         }
+        if let ids = DebugOptions.env["DF_SNAPSHOT_PETS"] {
+            // Several pets side by side (pets.png side on, pets-3q.png turned to the viewer).
+            let renderer = try StripRenderer(device: device)
+            let list = ids.split(separator: ",").map(String.init)
+            let width = CGFloat(Float(list.count) * 0.8 * renderer.pointsPerMeter) + 40
+            renderer.resize(to: CGSize(width: width, height: 200))
+            var players: [PosePlayer] = []
+            for (i, id) in list.enumerated() {
+                let pet = try Pet.load(id: id, resources: resources, device: device)
+                pet.position.x = (Float(i) - Float(list.count - 1) / 2) * 0.8
+                let player = PosePlayer(pet: pet)
+                player.play(state: DebugOptions.env["DF_SNAPSHOT_STATE"] ?? "idle", fade: 0)
+                renderer.pets.append(pet)
+                players.append(player)
+            }
+            for (name, yaw) in [("pets", Float(0)), ("pets-3q", Float(-0.7))] {
+                for (pet, player) in zip(renderer.pets, players) {
+                    pet.yaw = yaw
+                    for _ in 0..<60 { player.advance(1.0 / 30) }
+                    player.apply()
+                }
+                let snap = try renderer.snapshot(pixelWidth: Int(width), pixelHeight: 200)
+                try writePNG(snap.image, to: folder.appending(path: "\(name).png"))
+            }
+            return
+        }
         if let states = DebugOptions.env["DF_SNAPSHOT_STATES"] {
             try renderStateSheet(states.split(separator: ",").map(String.init), into: folder, device: device, resources: resources)
             return

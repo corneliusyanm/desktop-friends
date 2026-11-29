@@ -21,16 +21,22 @@ final class OverlayController {
 
     private let device: MTLDevice
     private let settings: SettingsStore
+    private let sound: SoundPlayer
+    private var assets: [String: ModelAsset] = [:]
+    /// The dog that noticed the distraction first and does the staring.
+    private weak var watchDog: DogController?
+    private var barkTimer: Timer?
     private var strips: [CGDirectDisplayID: Strip] = [:]
     private var visible = true
     private var mouseTimer: Timer?
     private var mouseInterval: TimeInterval = 0
     private var screenObserver: NSObjectProtocol?
 
-    init(settings: SettingsStore) {
+    init(settings: SettingsStore, sound: SoundPlayer) {
         guard let device = MTLCreateSystemDefaultDevice() else { fatalError("Metal is not available") }
         self.device = device
         self.settings = settings
+        self.sound = sound
     }
 
     func start() {
@@ -176,13 +182,126 @@ final class OverlayController {
 
     private func addDogs() {
         guard let resources = DebugOptions.resources, let strip = mainStrip else { return }
-        do {
-            let pet = try Pet.load(id: DebugOptions.petID, resources: resources, device: device)
-            let seed = UInt64(Date().timeIntervalSince1970 * 1000)
-            strip.add(DogController(pet: pet, x: 0, seed: seed))
-        } catch {
-            debugLog("pet failed to load: \(error)")
+        let ids = DebugOptions.env["DF_PET"].map { [$0] } ?? settings.settings.pets
+        let range = strip.context.walkable
+        for (i, id) in ids.enumerated() {
+            do {
+                let definition = try PetDefinition.load(from: resources.appending(path: "Pets/\(id)/pet.json"))
+                // Dogs that share a model share its GPU buffers.
+                let asset = try assets[definition.model]
+                    ?? ModelAsset(data: ModelData.load(from: resources.appending(path: "Models/\(definition.model)")), device: device)
+                assets[definition.model] = asset
+                let spot = range.lowerBound + (range.upperBound - range.lowerBound) * (Float(i) + 0.5) / Float(ids.count)
+                let seed = UInt64(Date().timeIntervalSince1970 * 1000) &+ UInt64(i) &* 7919
+                let dog = DogController(pet: Pet(definition: definition, asset: asset), x: ids.count == 1 ? 0 : spot, seed: seed)
+                dog.onBark = { [weak self] dog in self?.sound.play(dog.pet.definition.sounds?["bark"]) }
+                strip.add(dog)
+            } catch {
+                debugLog("pet \(id) failed to load: \(error)")
+            }
         }
+    }
+
+    /// Runs `body` for every dog with the strip it is on.
+    private func forEachDog(_ body: (DogController, Strip) -> Void) {
+        for strip in strips.values {
+            for dog in strip.dogs { body(dog, strip) }
+            strip.wake()
+        }
+    }
+
+    // MARK: Watcher reactions
+
+    /// Acts out the escalation: notice, walk to the center and stare, bark together, relax.
+    func handle(_ event: EscalationEvent) {
+        switch event {
+        case .entered(.notice):
+            // The dog nearest to the cursor notices first.
+            let mouse = NSEvent.mouseLocation
+            var best: (dog: DogController, strip: Strip, distance: CGFloat)?
+            forEachDog { dog, strip in
+                let local = strip.renderer.viewPoint(forWorld: SIMD3(dog.behavior.x, 0, 0))
+                let distance = hypot(strip.panel.frame.minX + local.x - mouse.x, strip.panel.frame.minY - mouse.y)
+                if best == nil || distance < best!.distance { best = (dog, strip, distance) }
+            }
+            watchDog = best?.dog
+            if let best { best.dog.handle(.alert(true), context: best.strip.context) }
+        case .entered(.stare):
+            forEachDog { dog, strip in
+                if dog === watchDog { dog.handle(.stare(atX: 0), context: strip.context) }
+            }
+        case .entered(.bark):
+            barkAll()
+            barkTimer?.invalidate()
+            barkTimer = Timer.scheduledTimer(withTimeInterval: 6, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.barkAll() }
+            }
+        case .relaxed:
+            barkTimer?.invalidate()
+            barkTimer = nil
+            watchDog = nil
+            forEachDog { dog, strip in dog.handle(.alert(false), context: strip.context) }
+        case .entered:
+            break
+        }
+    }
+
+    private func barkAll() {
+        forEachDog { dog, strip in
+            dog.handle(.alert(true), context: strip.context)
+            dog.handle(.bark, context: strip.context)
+        }
+    }
+
+    /// The dogs run over and wag when you come back after a long time away.
+    func greetReturn() {
+        var slot: Float = -0.6
+        forEachDog { dog, strip in
+            let cursor = strip.renderer.worldPoint(
+                forView: CGPoint(x: NSEvent.mouseLocation.x - strip.panel.frame.minX, y: 0), depth: 0).x
+            dog.handle(.greet(atX: cursor + slot), context: strip.context)
+            slot += 0.6
+        }
+    }
+
+    /// Focus session: dogs nap while you focus, then wake up and play.
+    func setNapping(_ napping: Bool) {
+        var slot: Float = -0.6
+        forEachDog { dog, strip in
+            if napping {
+                dog.handle(.nap, context: strip.context)
+            } else {
+                dog.handle(.wake, context: strip.context)
+                dog.handle(.greet(atX: slot), context: strip.context)
+                slot += 0.6
+            }
+        }
+    }
+
+    /// A treat lands near the cursor (or the middle); the nearest dog runs to it.
+    func giveTreat() {
+        guard let strip = mainStrip else { return }
+        let context = strip.context
+        let spot = Float.random(in: context.walkable.lowerBound * 0.5...context.walkable.upperBound * 0.5)
+        if let dog = strip.dogs.min(by: { abs($0.behavior.x - spot) < abs($1.behavior.x - spot) }) {
+            strip.renderer.dropProp(atX: spot, treat: true)
+            dog.handle(.greet(atX: spot - 0.12), context: context)
+        }
+        strip.wake()
+    }
+
+    /// A ball lands somewhere on the main strip; every dog chases it.
+    func throwBall() {
+        guard let strip = mainStrip else { return }
+        let context = strip.context
+        let spot = Float.random(in: context.walkable.lowerBound * 0.8...context.walkable.upperBound * 0.8)
+        strip.renderer.dropProp(atX: spot, treat: false)
+        var slot: Float = -0.3
+        for dog in strip.dogs {
+            dog.handle(.greet(atX: spot + slot), context: context)
+            slot += 0.3
+        }
+        strip.wake()
     }
 
     // MARK: Mouse

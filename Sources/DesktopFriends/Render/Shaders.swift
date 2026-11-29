@@ -111,6 +111,7 @@ enum Shaders {
         float4 position [[position]];
         float2 uv;
         float4 color;
+        float round;
     };
 
     // Little hearts that float up after petting: camera-facing quads, heart drawn by math.
@@ -125,6 +126,7 @@ enum Shaders {
         out.position = u.viewProjection * float4(p, 1.0);
         out.uv = c;
         out.color = h.color;
+        out.round = h.color.a > 1.5 ? 1.0 : 0.0;   // alpha above 1 marks a ball or treat
         return out;
     }
 
@@ -138,6 +140,13 @@ enum Shaders {
     }
 
     fragment float4 heart_fragment(HeartOut in [[stage_in]]) {
+        if (in.round > 0.5) {
+            // A small shaded ball (also used for treats).
+            float r = length(in.uv);
+            float a = 1.0 - smoothstep(0.92, 1.0, r);
+            float light = 0.65 + 0.45 * saturate(dot(normalize(float3(in.uv, sqrt(saturate(1.0 - r * r)))), normalize(float3(-0.4, 0.7, 0.6))));
+            return float4(in.color.rgb * light * a, a);
+        }
         float2 p = float2(in.uv.x * 0.72, in.uv.y * 0.62 + 0.45);
         float d = heartDistance(p);
         float shape = 1.0 - smoothstep(-0.02, 0.02, d);

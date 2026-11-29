@@ -18,6 +18,7 @@ final class DogController {
     private var shownState: DogState = .idle
     private var yaw: Float = 0
     private var happyTime: Double = 0
+    private var trotTime: Double = 0
     private var animation = ""
 
     init(pet: Pet, x: Float, seed: UInt64) {
@@ -92,7 +93,9 @@ final class DogController {
         player.sway += ((behavior.state == .dragged ? 1 : 0) - player.sway) * min(1, Float(dt) * 4)
         // Two quick head tosses per bark.
         let t = Float(behavior.timeInState)
-        player.barkPulse = behavior.state == .bark && t < 0.7 ? pow(max(0, sin(t / 0.35 * .pi)), 0.6) : 0
+        let drama = Float(pet.definition.personality.drama)
+        player.barkPulse = behavior.state == .bark && t < 0.7 ? pow(max(0, sin(t / 0.35 * .pi)), 0.6) * drama : 0
+        player.earPerk += ((look.earsUp || look.attention == .cursor ? 1 : 0) - player.earPerk) * min(1, Float(dt) * 8)
         player.wagAmplitude = 0.08 + 0.42 * look.wag
         player.wagFrequency = 0.8 + 2.6 * look.wag
         switch look.attention {
@@ -116,6 +119,12 @@ final class DogController {
             bounce = max(0, sin(Float(happyTime) * 2 * .pi * 1.7)) * 0.035 * fade
         } else {
             happyTime = 0
+        }
+
+        // Bouncy trot for playful dogs.
+        if behavior.state == .wander || behavior.state == .run {
+            trotTime += dt
+            bounce += abs(sin(Float(trotTime) * 2 * .pi * 2.2)) * 0.02 * Float(pet.definition.personality.bounce)
         }
 
         pet.position = SIMD3(behavior.x, behavior.height + bounce, 0)

@@ -46,6 +46,8 @@ final class PosePlayer {
     var sway: Float = 0
     /// 0...1: head thrown up for a bark. The controller pulses it.
     var barkPulse: Float = 0
+    /// 0...1: ears perked forward.
+    var earPerk: Float = 0
     private var motionTime: Float = 0
 
     private(set) var currentState: String?
@@ -158,6 +160,7 @@ final class PosePlayer {
         if lookWeight > 0.001, let target = lookTarget ?? lastLookTarget {
             pet.look(at: target, weight: smooth(lookWeight), in: &pose)
         }
+        pet.applyShape(to: &pose)
         addBodyMotion(to: &pose)
         addTailWag(to: &pose)
         pet.setPose(pose)
@@ -165,6 +168,11 @@ final class PosePlayer {
 
     /// Shake (fast roll around the body's length) and sway (slow swing while held).
     private func addBodyMotion(to pose: inout [JointPose]) {
+        if earPerk > 0 {
+            for j in pet.rig.ears {
+                pet.rotate(joint: j, in: &pose, by: 0.3 * earPerk, aroundPetAxis: [0, 0, 1])
+            }
+        }
         if barkPulse > 0 {
             for j in [pet.rig.neck.first, pet.rig.head].compactMap({ $0 }) {
                 pet.rotate(joint: j, in: &pose, by: 0.2 * barkPulse, aroundPetAxis: [0, 0, 1])

@@ -264,7 +264,10 @@ final class Strip: NSObject {
         let start = CACurrentMediaTime()
         let context = self.context
         for dog in dogs {
-            dog.update(dt: dt, context: context)
+            var own = context
+            own.others = dogs.filter { $0 !== dog }.map(\.behavior.x)
+            own.cursorX = dog.cursorIsNear ? dog.cursorWorld?.x : nil
+            dog.update(dt: dt, context: own)
         }
         renderer.updateHearts(dt: dt)
         renderer.render(into: view.metalLayer)

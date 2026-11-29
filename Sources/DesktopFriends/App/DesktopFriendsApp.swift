@@ -9,24 +9,52 @@ struct DesktopFriendsApp: App {
         MenuBarExtra("Desktop Friends", systemImage: "pawprint.fill") {
             MenuBarContent(model: appDelegate.model)
         }
+        Window("Desktop Friends Settings", id: "settings") {
+            SettingsView(model: appDelegate.model)
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
     }
 }
 
 struct MenuBarContent: View {
     let model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button(model.dogsVisible ? "Hide Dogs" : "Show Dogs") {
-            model.toggleDogs()
-        }
-        Toggle("Walk on Screen Edge", isOn: Binding(
-            get: { model.walksOnScreenEdge },
-            set: { model.setWalksOnScreenEdge($0) }))
+        Button(model.dogsVisible ? "Hide Dogs" : "Show Dogs") { model.toggleDogs() }
+        Button("Give Treat") { model.giveTreat() }
+        Button("Throw Ball") { model.throwBall() }
         Divider()
-        Button("Quit Desktop Friends") {
-            NSApp.terminate(nil)
+        if let until = model.snoozedUntil {
+            Text("On a break until \(until.formatted(date: .omitted, time: .shortened))")
+        } else {
+            Button("Take a \(model.watcherConfig.snoozeMinutes) Minute Break (\(model.snoozesLeft) left today)") { model.takeBreak() }
+                .disabled(model.snoozesLeft == 0)
         }
-        .keyboardShortcut("q")
+        Toggle("Quiet Mode (no sound)", isOn: Binding(
+            get: { model.watcherConfig.manualQuiet },
+            set: { on in model.updateWatcher { $0.manualQuiet = on } }))
+        Toggle("Mute Sounds", isOn: Binding(get: { model.soundMuted }, set: { model.setSoundMuted($0) }))
+        if let browser = model.permissionNeededFor {
+            Text("Allow Automation for \(browser) in System Settings to watch tabs")
+        }
+        Divider()
+        if let text = model.focusText {
+            Text("Focusing: \(text) left")
+            Button("Stop Focus Session") { model.cancelFocus() }
+        } else {
+            Button("Focus for 25 Minutes") { model.startFocus(minutes: 25) }
+            Button("Focus for 50 Minutes") { model.startFocus(minutes: 50) }
+        }
+        Divider()
+        Button("Settings and Stats…") {
+            NSApp.activate(ignoringOtherApps: true)
+            openWindow(id: "settings")
+        }
+        Button("About Desktop Friends") { model.showAbout() }
+        Button("Quit Desktop Friends") { NSApp.terminate(nil) }
+            .keyboardShortcut("q")
     }
 }
 

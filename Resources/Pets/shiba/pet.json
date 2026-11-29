@@ -603,13 +603,23 @@
         "IKBackLeg.R",
         "BackLowerLeg.R"
       ]
+    ],
+    "ears": [
+      "Ear1.L",
+      "Ear1.R"
     ]
   },
   "personality": {
-    "restfulness": 0.5,
-    "zoomies": 0.1,
-    "roaming": 0.8,
+    "restfulness": 0.45,
+    "zoomies": 0.08,
+    "roaming": 0.9,
     "sleepiness": 0.5,
-    "curiosity": 0.4
+    "curiosity": 0.25,
+    "affection": 0.1,
+    "bounce": 0,
+    "drama": 1.7
+  },
+  "sounds": {
+    "bark": "bark-shiba.wav"
   }
 }
