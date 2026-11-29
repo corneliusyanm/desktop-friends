@@ -26,6 +26,8 @@ struct MenuBarContent: View {
         Button("Give Treat") { model.giveTreat() }
         Button("Throw Ball") { model.throwBall() }
         Divider()
+        Text(model.watcherStatus)
+        Text(model.todayText)
         if let until = model.snoozedUntil {
             Text("On a break until \(until.formatted(date: .omitted, time: .shortened))")
         } else {

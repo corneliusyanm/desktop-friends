@@ -18,6 +18,10 @@ final class AppModel {
     private(set) var focusText: String?
     private(set) var launchAtLogin = false
     private(set) var launchAtLoginError: String?
+    /// One line for the menu: is the watcher on right now, and why not if it is off.
+    private(set) var watcherStatus = "Watcher: starting"
+    /// One line for the menu: today's numbers.
+    private(set) var todayText = ""
     /// Bumped whenever stats or the watcher config change, so views refresh.
     private(set) var revision = 0
 
@@ -72,6 +76,22 @@ final class AppModel {
         snoozedUntil = watcher.isSnoozed ? watcher.snooze.until : nil
         permissionNeededFor = watcher.needsPermissionFor
         stage = watcher.engine.stage
+        if !watcher.config.enabled {
+            watcherStatus = "Watcher: off"
+        } else if watcher.isSnoozed {
+            watcherStatus = "Watcher: on a break"
+        } else if !watcher.isWatchingNow {
+            watcherStatus = "Watcher: off (outside work hours)"
+        } else {
+            switch watcher.engine.stage {
+            case .calm: watcherStatus = "Watcher: on"
+            case .notice: watcherStatus = "Watcher: a dog noticed a blocked site"
+            case .stare: watcherStatus = "Watcher: a dog is staring at you"
+            case .bark, .close: watcherStatus = "Watcher: the dogs are barking"
+            }
+        }
+        let today = stats.today()
+        todayText = "Today: \(today.distractionEvents) slips, \(Int((today.secondsOnBlocked / 60).rounded())) min on blocked sites"
         revision += 1
     }
 
