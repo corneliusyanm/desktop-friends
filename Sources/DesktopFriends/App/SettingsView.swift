@@ -59,6 +59,12 @@ private struct WatcherSettings: View {
                             buffer: model.buffer("apps", config.blockedApps)) { v in
                     model.updateWatcher { $0.blockedApps = v }
                 }
+                Menu("Add a running app to the blocked list") {
+                    ForEach(model.runningApps, id: \.id) { app in
+                        Button(app.name) { model.addBlockedApp(app.id) }
+                    }
+                }
+                .fixedSize()
                 LinesEditor(title: "Always allowed (a site, or an address that starts with...)",
                             buffer: model.buffer("allow", config.allowlist)) { v in
                     model.updateWatcher { $0.allowlist = v }
@@ -108,6 +114,12 @@ private struct GeneralSettings: View {
         Form {
             Toggle("Walk on the screen edge instead of on top of the Dock",
                    isOn: Binding(get: { model.walksOnScreenEdge }, set: { model.setWalksOnScreenEdge($0) }))
+            let _ = model.revision
+            Stepper("Strip height: \(Int(model.stripHeight)) pt", value: Binding(get: { model.stripHeight }, set: { model.setStripHeight($0) }),
+                    in: 120...400, step: 20)
+            Slider(value: Binding(get: { model.dogSize }, set: { model.setDogSize($0) }), in: 0.6...1.6, step: 0.1) {
+                Text("Dog size: \(Int(model.dogSize * 100))%")
+            }
             Toggle("Mute sounds", isOn: Binding(get: { model.soundMuted }, set: { model.setSoundMuted($0) }))
             Slider(value: Binding(get: { model.soundVolume }, set: { model.setSoundVolume($0) }), in: 0...1) { Text("Volume") }
             Toggle("Open Desktop Friends at login",

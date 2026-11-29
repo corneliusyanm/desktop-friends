@@ -115,6 +115,8 @@ struct DogBehavior {
     private var visitFacing: Bool?
     private var napping = false
     private var eatOnArrival = false
+    /// Seconds until a cursor that is merely near can catch this dog's eye again.
+    private var lookCooldown: Double = 0
     private var eating = false
     private var rng: SeededRandom
 
@@ -135,9 +137,9 @@ struct DogBehavior {
             if near {
                 cursorLeftAt = nil
                 let calm: [DogState] = [.idle, .wander, .sit, .lie]
-                if calm.contains(state), rng.chance(0.3 + personality.curiosity * 0.7) {
+                if calm.contains(state), lookCooldown <= 0, rng.chance(0.3 + personality.curiosity * 0.7) {
                     postureBeforeLook = state == .wander ? .idle : state
-                    enter(.lookAtCursor, length: .infinity, context: context)
+                    enter(.lookAtCursor, length: rng.uniform(5...10), context: context)
                 }
             } else if state == .lookAtCursor {
                 cursorLeftAt = timeInState
@@ -147,7 +149,7 @@ struct DogBehavior {
             cursorLeftAt = nil
             if [.idle, .wander, .sit, .lie].contains(state) {
                 postureBeforeLook = state == .wander ? .idle : state
-                enter(.lookAtCursor, length: .infinity, context: context)
+                enter(.lookAtCursor, length: rng.uniform(6...12), context: context)
             }
         case .clicked:
             interacted()
@@ -217,6 +219,7 @@ struct DogBehavior {
         secondsSinceInteraction += dt
         updateEnergy(dt: dt, context: context)
         happiness += (0.5 - happiness) * min(1, dt / 600)
+        lookCooldown = max(0, lookCooldown - dt)
 
         switch state {
         case .wander, .run:
@@ -235,7 +238,12 @@ struct DogBehavior {
         case .alert:
             if !alertActive { enter(.idle, context: context) }
         case .lookAtCursor:
+            // Ends when the cursor has been gone for a moment, or after a while even if it
+            // stays (a cursor parked near the Dock must not freeze the dog).
             if let left = cursorLeftAt, timeInState - left > 1.5 {
+                enter(postureBeforeLook == .idle ? .idle : postureBeforeLook, context: context)
+            } else if timeInState >= stateLength {
+                lookCooldown = 30
                 enter(postureBeforeLook == .idle ? .idle : postureBeforeLook, context: context)
             }
         case .idle, .sit, .lie, .sleep, .happy, .bark:

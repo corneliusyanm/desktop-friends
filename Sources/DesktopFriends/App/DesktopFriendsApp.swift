@@ -62,6 +62,9 @@ struct MenuBarContent: View {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
 
+    /// Closing the settings window must not quit a menu bar app.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Menu bar app: no Dock icon, even when run as a bare binary.
         NSApp.setActivationPolicy(.accessory)

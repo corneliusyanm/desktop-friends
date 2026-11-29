@@ -29,6 +29,8 @@ final class WatcherController {
     private var lastTick = Date()
     private var lastRead = Date.distantPast
     private var wasAwaySeconds: Double = 0
+    private var wasSnoozed = false
+    private var ticks = 0
     private var observer: NSObjectProtocol?
 
     /// Minutes away before the dogs greet you on return.
@@ -110,6 +112,13 @@ final class WatcherController {
         let dt = min(now.timeIntervalSince(lastTick), 5)
         lastTick = now
         checkReturn()
+        // Keep the menu fresh: when a break ends, and once a minute (new day, work hours).
+        ticks += 1
+        let snoozed = snooze.isSnoozed(at: now)
+        if snoozed != wasSnoozed || ticks % 60 == 0 {
+            wasSnoozed = snoozed
+            onChange?()
+        }
 
         let bundleID = frontBundleID
         if let bundleID, BrowserReader.isBrowser(bundleID), isWatchingNow || fakeDistraction, !snooze.isSnoozed(at: now) {

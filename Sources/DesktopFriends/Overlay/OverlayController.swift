@@ -64,13 +64,14 @@ final class OverlayController {
 
     /// Where a screen's strip goes. On top of the Dock: the bottom of the visible area (which
     /// also leaves out a Dock on the left or right). Screen edge: the bottom of the screen.
-    nonisolated static func geometry(screenFrame: NSRect, visibleFrame: NSRect, ground: AppSettings.Ground) -> Geometry {
+    nonisolated static func geometry(screenFrame: NSRect, visibleFrame: NSRect, ground: AppSettings.Ground,
+                                     height: CGFloat = stripHeight) -> Geometry {
         let area = ground == .dockTop ? visibleFrame : screenFrame
         let groundY = area.minY
         let bottom = max(screenFrame.minY, groundY - groundMargin)
         let offset = groundY - bottom
         return Geometry(
-            frame: NSRect(x: area.minX, y: bottom, width: area.width, height: stripHeight + offset),
+            frame: NSRect(x: area.minX, y: bottom, width: area.width, height: height + offset),
             groundOffset: offset)
     }
 
@@ -100,8 +101,10 @@ final class OverlayController {
         for screen in NSScreen.screens {
             guard let id = screen.displayID else { continue }
             seen.insert(id)
+            let saved = settings.settings
             let geometry = Self.geometry(screenFrame: screen.frame, visibleFrame: screen.visibleFrame,
-                                         ground: settings.settings.ground)
+                                         ground: saved.ground, height: CGFloat(min(max(saved.stripHeight, 120), 400)))
+            defer { strips[id]?.renderer.pointsPerMeter = Float(230 * min(max(saved.dogSize, 0.6), 1.6)) }
             if let strip = strips[id] {
                 strip.update(geometry: geometry, screenFrame: screen.frame, visibleTop: screen.visibleFrame.maxY)
             } else {

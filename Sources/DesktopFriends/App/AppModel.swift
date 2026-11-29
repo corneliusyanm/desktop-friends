@@ -100,6 +100,35 @@ final class AppModel {
         sound.volume = volume
     }
 
+    var stripHeight: Double { settings.settings.stripHeight }
+    var dogSize: Double { settings.settings.dogSize }
+
+    func setStripHeight(_ height: Double) {
+        settings.update { $0.stripHeight = height }
+        overlay?.groundChanged()
+        revision += 1
+    }
+
+    func setDogSize(_ size: Double) {
+        settings.update { $0.dogSize = size }
+        overlay?.groundChanged()
+        revision += 1
+    }
+
+    /// Apps with a Dock icon that are running now, for the "add a blocked app" menu.
+    var runningApps: [(id: String, name: String)] {
+        NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular }
+            .compactMap { app in app.bundleIdentifier.map { (id: $0, name: app.localizedName ?? $0) } }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    func addBlockedApp(_ bundleID: String) {
+        guard !watcherConfig.blockedApps.contains(bundleID) else { return }
+        updateWatcher { $0.blockedApps.append(bundleID) }
+        buffers["apps"]?.text = watcherConfig.blockedApps.joined(separator: "\n")
+    }
+
     func giveTreat() { overlay?.giveTreat() }
     func throwBall() { overlay?.throwBall() }
 

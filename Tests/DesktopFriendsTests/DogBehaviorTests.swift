@@ -154,11 +154,18 @@ struct DogBehaviorTests {
         #expect(dog.state == .lookAtCursor)
         #expect(dog.look.animation == "sit")
         #expect(dog.look.attention == .cursor)
-        Self.run(&dog, seconds: 30)
+        Self.run(&dog, seconds: 3)
         #expect(dog.state == .lookAtCursor)  // cursor still near
         dog.handle(.cursorNear(false), context: Self.day)
         Self.run(&dog, seconds: 2)
         #expect(dog.state == .sit)
+
+        // A cursor that stays near does not hold the dog forever.
+        var other = Self.dog(curiosity: 1)
+        other.handle(.cursorNear(true), context: Self.day)
+        #expect(other.state == .lookAtCursor)
+        Self.run(&other, seconds: 11)
+        #expect(other.state != .lookAtCursor)
     }
 
     @Test func hoverAlwaysGetsALook() {

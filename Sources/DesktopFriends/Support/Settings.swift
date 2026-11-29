@@ -13,6 +13,10 @@ struct AppSettings: Codable, Equatable, Sendable {
     var ground: Ground = .dockTop
     var soundVolume: Float = 0.6
     var soundMuted = false
+    /// Height in points of the area the dogs live in.
+    var stripHeight: Double = 200
+    /// 1 = normal size (230 screen points per meter).
+    var dogSize: Double = 1
     /// Which pets to show (folder names under Resources/Pets).
     var pets: [String] = ["shiba", "golden", "corgi"]
     var watcher = WatcherConfig()
@@ -26,6 +30,8 @@ struct AppSettings: Codable, Equatable, Sendable {
         ground = try c.decodeIfPresent(Ground.self, forKey: .ground) ?? .dockTop
         soundVolume = try c.decodeIfPresent(Float.self, forKey: .soundVolume) ?? 0.6
         soundMuted = try c.decodeIfPresent(Bool.self, forKey: .soundMuted) ?? false
+        stripHeight = try c.decodeIfPresent(Double.self, forKey: .stripHeight) ?? 200
+        dogSize = try c.decodeIfPresent(Double.self, forKey: .dogSize) ?? 1
         pets = try c.decodeIfPresent([String].self, forKey: .pets) ?? ["shiba", "golden", "corgi"]
         watcher = try c.decodeIfPresent(WatcherConfig.self, forKey: .watcher) ?? WatcherConfig()
         snooze = try c.decodeIfPresent(SnoozeState.self, forKey: .snooze) ?? SnoozeState()
