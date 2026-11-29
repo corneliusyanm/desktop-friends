@@ -19,8 +19,9 @@ struct PetDefinitionTests {
     @Test func shibaParses() throws {
         let pet = try PetDefinition.load(from: Self.resources.appending(path: "Pets/shiba/pet.json"))
         #expect(pet.id == "shiba")
-        #expect(pet.clips["idle"] == "Idle")
-        #expect(pet.clips["walk"] == "Walk")
+        #expect(pet.states["idle"]?.clip == "Idle")
+        #expect(pet.states["walk"]?.clip == "Walk")
+        #expect(pet.states["sit"]?.pose == "sit")
         #expect(pet.bones.tail == ["Tail1", "Tail2", "Tail3"])
         #expect(pet.bones.tailWagAxis.count == 3)
     }
@@ -31,15 +32,29 @@ struct PetDefinitionTests {
         for id in ids {
             let pet = try PetDefinition.load(from: Self.resources.appending(path: "Pets/\(id)/pet.json"))
             let index = try ModelIndex.load(from: Self.resources.appending(path: "Models/\(pet.model)/model.json"))
-            for (state, clip) in pet.clips {
-                #expect(index.clip(named: clip) != nil, "\(id): state \(state) maps to missing clip \(clip)")
+            for (state, look) in pet.states {
+                #expect(index.clip(named: look.clip) != nil, "\(id): state \(state) uses missing clip \(look.clip)")
+                if let pose = look.pose {
+                    #expect(pet.poses[pose] != nil, "\(id): state \(state) uses missing pose \(pose)")
+                }
+            }
+            for (name, recipe) in pet.poses {
+                for turn in recipe.turns {
+                    #expect(index.joint(named: turn.joint) != nil, "\(id): pose \(name) turns unknown joint \(turn.joint)")
+                }
+            }
+            for pair in pet.bones.feet ?? [] {
+                #expect(pair.count == 2 && pair.allSatisfy { index.joint(named: $0) != nil }, "\(id): bad feet entry \(pair)")
+            }
+            for state in DogBehaviorTests.animationsUsedByBehavior {
+                #expect(pet.states[state] != nil, "\(id): behavior needs a look for \(state)")
             }
             for (material, hex) in pet.colors {
                 #expect(index.materialIndex(named: material) != nil, "\(id): unknown material \(material)")
                 #expect(linearColor(hex: hex) != nil, "\(id): bad color \(hex)")
             }
-            for joint in pet.bones.tail + [pet.bones.head].compactMap({ $0 }) {
-                #expect(index.joints.contains(joint), "\(id): unknown joint \(joint)")
+            for joint in pet.bones.tail + (pet.bones.neck ?? []) + [pet.bones.head].compactMap({ $0 }) {
+                #expect(index.joint(named: joint) != nil, "\(id): unknown joint \(joint)")
             }
         }
     }

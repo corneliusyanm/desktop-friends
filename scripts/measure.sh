@@ -1,6 +1,6 @@
 #!/bin/bash
-# Measures the app's CPU and memory in a few behaviors. Each case shows the dog on screen.
-# Build first with `make measure-build` (optimized, still reads DF_* switches).
+# Measures the app's CPU and memory with the dog held in one state. Each case shows the dog
+# on screen. Build first with `make measure-build` (optimized, still reads DF_* switches).
 # Usage: scripts/measure.sh [seconds per case]
 #
 # CPU: average of `top` samples (2 s apart) after a 6 s warm-up.
@@ -22,12 +22,13 @@ measure() {
     | awk '{ s += $1; n++; if ($1 > m) m = $1 } END { if (n) printf "%.1f%% avg, %.1f%% peak", s / n, m }')
   local mem
   mem=$(footprint "$pid" 2>/dev/null | grep -o 'Footprint: [0-9.]* [KMG]*B' | head -1 || true)
-  printf "%-22s CPU %-26s %s\n" "$label" "$cpu" "$mem"
+  printf "%-26s CPU %-26s %s\n" "$label" "$cpu" "$mem"
   wait "$pid" 2>/dev/null || true
 }
 
 echo "Desktop Friends, one dog, $(sw_vers -productVersion), $(sysctl -n machdep.cpu.brand_string)"
-measure "walking, 30 fps" DF_SPIKE_MODE=walk DF_WALK_FPS=30
-measure "walking, 60 fps" DF_SPIKE_MODE=walk DF_WALK_FPS=60
-measure "idle, 15 fps" DF_SPIKE_MODE=idle DF_IDLE_FPS=15
-measure "resting (paused)" DF_SPIKE_MODE=rest
+measure "walking (30 fps)" DF_FORCE_STATE=wander
+measure "idle (15 fps)" DF_FORCE_STATE=idle
+measure "sitting (15 fps)" DF_FORCE_STATE=sit
+measure "lying (10 fps)" DF_FORCE_STATE=lie
+measure "sleeping (6 fps)" DF_FORCE_STATE=sleep

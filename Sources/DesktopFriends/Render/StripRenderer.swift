@@ -157,6 +157,14 @@ final class StripRenderer {
         )
     }
 
+    /// The world point under a strip point, `depth` meters toward the viewer.
+    func worldPoint(forView p: CGPoint, depth: Float) -> SIMD3<Float> {
+        let u = (Float(p.x) - Float(viewSize.width) / 2) / pointsPerMeter
+        let v = (Float(p.y) - Float(viewSize.height) / 2) / pointsPerMeter
+        let onPlane = cameraPosition + cameraRight * u + cameraUp * v
+        return onPlane + cameraForward * ((depth - onPlane.z) / cameraForward.z)
+    }
+
     /// Strip rectangle around the pet: its skinning joints, padded for the body around them.
     /// The padding was checked against rendered pixels in M0 (the snout reaches about 17 pt
     /// past the head joint). M2 replaces this with a tighter shape.

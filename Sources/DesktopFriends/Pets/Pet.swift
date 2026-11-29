@@ -24,6 +24,43 @@ final class ModelAsset {
     }
 }
 
+/// Rig facts for procedural motion, worked out once from the model and pet.json.
+struct Rig {
+    struct Foot {
+        let paw: Int
+        let leg: Int
+        /// The paw's rest transform seen from the leg joint, so the paw can follow the leg.
+        let pawFromLeg: simd_float4x4
+    }
+
+    struct Turn {
+        let joint: Int
+        let axis: SIMD3<Float>
+        let radians: Float
+    }
+
+    struct Recipe {
+        let turns: [Turn]
+        let blend: Double
+        let sink: Float
+        /// Base frame from another clip, if the recipe asks for one.
+        let base: (clip: ModelIndex.Clip, time: Double)?
+    }
+
+    let parents: [Int]
+    let roots: [Int]
+    let feet: [Foot]
+    let head: Int?
+    let neck: [Int]
+    let tail: [Int]
+    let tailWagAxis: SIMD3<Float>
+    let recipes: [String: Recipe]
+    /// Lowest paw joint height at rest, in model units. Grounding puts paws back here.
+    let restFootHeight: Float
+    /// Model units per second the feet travel while planted, per state (walk, run).
+    let groundSpeeds: [String: Float]
+}
+
 /// One pet on screen: its definition, model, current pose and placement.
 @MainActor
 final class Pet {
@@ -32,15 +69,13 @@ final class Pet {
     let definition: PetDefinition
     let asset: ModelAsset
     let track: PoseTrack
+    let rig: Rig
     /// Ground position in meters: x along the strip, y up (above 0 while hopping), z toward the viewer.
     var position: SIMD3<Float> = .zero
     /// 0 faces right (+x), -pi faces left, -pi/2 faces the viewer.
     var yaw: Float = 0
     /// Linear RGB per material number (model defaults, recolored by pet.json).
     let materialColors: [SIMD4<Float>]
-    let tailJoints: [Int]
-    let headJoint: Int?
-    let tailWagAxis: SIMD3<Float>
     /// Blob shadow: center offset and half size in pet space (meters, y ignored).
     let shadowCenter: SIMD3<Float>
     let shadowHalfSize: SIMD2<Float>
@@ -66,6 +101,7 @@ final class Pet {
         let data = asset.data
         track = PoseTrack(model: data)
         baseRotation = simd_quatf(angle: definition.yawToFaceRightDegrees * .pi / 180, axis: [0, 1, 0])
+        rig = Self.makeRig(definition: definition, data: data)
 
         var colors = data.index.materials.map { linearColor(hex: $0.color) ?? SIMD4(0.8, 0.8, 0.8, 1) }
         for (name, hex) in definition.colors {
@@ -76,15 +112,6 @@ final class Pet {
             }
         }
         materialColors = Array((colors + Array(repeating: SIMD4(1, 1, 1, 1), count: Self.maxMaterials)).prefix(Self.maxMaterials))
-
-        func joint(_ name: String) -> Int? {
-            let wanted = name.replacingOccurrences(of: ".", with: "_")
-            return data.index.joints.firstIndex { $0.replacingOccurrences(of: ".", with: "_") == wanted }
-        }
-        tailJoints = definition.bones.tail.compactMap(joint)
-        headJoint = definition.bones.head.flatMap(joint)
-        let axis = definition.bones.tailWagAxis
-        tailWagAxis = axis.count == 3 ? simd_normalize(SIMD3(axis[0], axis[1], axis[2])) : [0, 1, 0]
 
         // Shadow from the model's rest bounds, turned into pet space.
         let lo = data.index.bounds.min, hi = data.index.bounds.max
@@ -101,6 +128,60 @@ final class Pet {
         setPose(data.restPose)
     }
 
+    private static func makeRig(definition: PetDefinition, data: ModelData) -> Rig {
+        let index = data.index
+        let parents = index.parents
+        var restGlobals: [simd_float4x4] = []
+        var unused: [simd_float4x4] = []
+        computeSkinning(pose: data.restPose, parents: parents, inverseBind: data.inverseBind,
+                        globals: &restGlobals, palette: &unused)
+
+        let feet: [Rig.Foot] = (definition.bones.feet ?? []).compactMap { pair in
+            guard pair.count == 2, let paw = index.joint(named: pair[0]), let leg = index.joint(named: pair[1]) else {
+                debugLog("feet: skipped \(pair)")
+                return nil
+            }
+            return Rig.Foot(paw: paw, leg: leg, pawFromLeg: restGlobals[leg].inverse * restGlobals[paw])
+        }
+
+        var recipes: [String: Rig.Recipe] = [:]
+        for (name, recipe) in definition.poses {
+            let turns = recipe.turns.compactMap { turn -> Rig.Turn? in
+                guard let j = index.joint(named: turn.joint), turn.axis.count == 3 else {
+                    debugLog("pose \(name): skipped joint \(turn.joint)")
+                    return nil
+                }
+                return Rig.Turn(joint: j, axis: simd_normalize(SIMD3(turn.axis[0], turn.axis[1], turn.axis[2])),
+                                radians: turn.degrees * .pi / 180)
+            }.sorted { $0.joint < $1.joint }
+            let base = recipe.baseClip.flatMap { index.clip(named: $0) }.map { ($0, recipe.baseTime ?? 0) }
+            recipes[name] = Rig.Recipe(turns: turns, blend: recipe.blend ?? 0.6, sink: recipe.sink ?? 0, base: base)
+        }
+
+        let footIndices = feet.map(\.paw)
+        let restFootHeight = footIndices.map { restGlobals[$0].position.y }.min() ?? 0
+        var groundSpeeds: [String: Float] = [:]
+        for state in ["walk", "run"] {
+            if let look = definition.states[state], let clip = index.clip(named: look.clip),
+               let speed = data.groundSpeed(of: clip, feet: footIndices) {
+                groundSpeeds[state] = speed
+            }
+        }
+
+        let axis = definition.bones.tailWagAxis
+        return Rig(
+            parents: parents,
+            roots: parents.indices.filter { parents[$0] < 0 },
+            feet: feet,
+            head: definition.bones.head.flatMap(index.joint(named:)),
+            neck: (definition.bones.neck ?? []).compactMap(index.joint(named:)),
+            tail: definition.bones.tail.compactMap(index.joint(named:)),
+            tailWagAxis: axis.count == 3 ? simd_normalize(SIMD3(axis[0], axis[1], axis[2])) : [0, 1, 0],
+            recipes: recipes,
+            restFootHeight: restFootHeight,
+            groundSpeeds: groundSpeeds)
+    }
+
     /// Model to world: place, turn, then the fixed model turn and scale.
     var modelMatrix: simd_float4x4 {
         .translation(position)
@@ -109,25 +190,94 @@ final class Pet {
             * .scale(definition.scale)
     }
 
+    /// Ground speed in meters per second for "walk" or "run": pet.json's value, else measured
+    /// from the clip's footfalls, else a safe default.
+    func groundSpeed(for state: String) -> Float {
+        let configured = state == "run" ? definition.runSpeed : definition.walkSpeed
+        if let configured { return configured }
+        if let measured = rig.groundSpeeds[state], measured > 0 { return measured * definition.scale }
+        return state == "run" ? 0.8 : 0.3
+    }
+
     /// Takes a full local pose and computes the skinning palette for the GPU.
     func setPose(_ pose: [JointPose]) {
-        computeSkinning(pose: pose, parents: asset.data.index.parents, inverseBind: asset.data.inverseBind,
+        computeSkinning(pose: pose, parents: rig.parents, inverseBind: asset.data.inverseBind,
                         globals: &globals, palette: &palette)
     }
 
+    // MARK: Procedural motion
+
     /// Turns a joint by `angle` radians around an axis given in the pet's own space (x forward,
-    /// y up). The procedural layer uses this (tail now, head and ears later), so it does not
-    /// depend on how a particular rig orients its bones.
+    /// y up). Works on any rig because the axis is converted to the joint's parent space.
     func rotate(joint j: Int, in pose: inout [JointPose], by angle: Float, aroundPetAxis axis: SIMD3<Float>) {
-        let parents = asset.data.index.parents
         var parentRotation = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
-        var p = parents[j]
+        var p = rig.parents[j]
         while p >= 0 {
             parentRotation = pose[p].rotation * parentRotation
-            p = parents[p]
+            p = rig.parents[p]
         }
         let localAxis = simd_normalize((baseRotation * parentRotation).inverse.act(axis))
         pose[j].rotation = simd_quatf(angle: angle, axis: localAxis) * pose[j].rotation
+    }
+
+    /// Applies a procedural pose on top of `pose`. `weight` 0...1 blends it in.
+    func apply(_ recipe: Rig.Recipe, weight: Float, to pose: inout [JointPose]) {
+        guard weight > 0 else { return }
+        for turn in recipe.turns {
+            rotate(joint: turn.joint, in: &pose, by: turn.radians * weight, aroundPetAxis: turn.axis)
+        }
+        feetFollowLegs(&pose, weight: weight)
+        ground(&pose, weight: weight, sink: recipe.sink)
+    }
+
+    /// Moves free paw joints (IK style rigs) to where their legs now end.
+    private func feetFollowLegs(_ pose: inout [JointPose], weight: Float) {
+        guard !rig.feet.isEmpty else { return }
+        let g = globalTransforms(pose)
+        for foot in rig.feet {
+            let target = g[foot.leg] * foot.pawFromLeg
+            let parent = rig.parents[foot.paw]
+            let local = parent >= 0 ? g[parent].inverse * target : target
+            pose[foot.paw] = JointPose.mix(pose[foot.paw], JointPose(matrix: local), weight)
+        }
+    }
+
+    /// Shifts the whole pet up or down so the lowest paw is at its standing height again.
+    private func ground(_ pose: inout [JointPose], weight: Float, sink: Float) {
+        guard !rig.feet.isEmpty else { return }
+        let g = globalTransforms(pose)
+        let lowest = rig.feet.map { g[$0.paw].position.y }.min() ?? rig.restFootHeight
+        let shift = (rig.restFootHeight - lowest - sink / definition.scale) * weight
+        for root in rig.roots {
+            pose[root].translation.y += shift
+        }
+    }
+
+    /// Turns neck and head toward a world point. `weight` 0...1 blends it in.
+    func look(at target: SIMD3<Float>, weight: Float, in pose: inout [JointPose]) {
+        guard weight > 0, let head = rig.head else { return }
+        let g = globalTransforms(pose)
+        let head4 = modelMatrix * SIMD4(g[head].position, 1)
+        let toTarget = simd_quatf(angle: -yaw, axis: [0, 1, 0]).act(target - SIMD3(head4.x, head4.y, head4.z))
+        let turn = min(max(atan2(-toTarget.z, toTarget.x), -1.2), 1.2)
+        let pitch = min(max(atan2(toTarget.y, simd_length(SIMD2(toTarget.x, toTarget.z))), -0.45), 0.55)
+        let chain = rig.neck + [head]
+        let share = weight / Float(chain.count)
+        let lateral = simd_quatf(angle: turn * weight, axis: [0, 1, 0]).act(SIMD3<Float>(0, 0, 1))
+        for j in chain {
+            rotate(joint: j, in: &pose, by: turn * share, aroundPetAxis: [0, 1, 0])
+            rotate(joint: j, in: &pose, by: pitch * share, aroundPetAxis: lateral)
+        }
+    }
+
+    /// Global (model space) transforms for a pose, without the GPU palette.
+    private func globalTransforms(_ pose: [JointPose]) -> [simd_float4x4] {
+        var g = [simd_float4x4](repeating: matrix_identity_float4x4, count: pose.count)
+        for j in pose.indices {
+            let parent = rig.parents[j]
+            g[j] = parent >= 0 ? g[parent] * pose[j].matrix : pose[j].matrix
+        }
+        return g
     }
 
     /// World positions of the joints that move the mesh (for hit testing).
@@ -137,6 +287,47 @@ final class Pet {
             let p = model * SIMD4(globals[j].position, 1)
             return SIMD3(p.x, p.y, p.z)
         }
+    }
+}
+
+extension ModelData {
+    /// How fast the planted feet slide back during a clip, in model units per second. An
+    /// in-place walk moves planted paws backward at exactly the speed the pet should move
+    /// forward, so matching it stops foot sliding.
+    func groundSpeed(of clip: ModelIndex.Clip, feet: [Int]) -> Float? {
+        guard !feet.isEmpty, clip.frames > 2 else { return nil }
+        let height = index.bounds.max[1] - index.bounds.min[1]
+        let first = Int((clip.start * index.fps).rounded())
+        var tracks = [[SIMD3<Float>]](repeating: [], count: feet.count)
+        var globals: [simd_float4x4] = []
+        var unused: [simd_float4x4] = []
+        for f in first..<min(first + clip.frames, frameCount) {
+            computeSkinning(pose: Array(frame(f)), parents: index.parents, inverseBind: inverseBind,
+                            globals: &globals, palette: &unused)
+            for (k, foot) in feet.enumerated() { tracks[k].append(globals[foot].position) }
+        }
+        var speeds: [Float] = []
+        for track in tracks {
+            let floor = track.map(\.y).min() ?? 0
+            for i in 1..<track.count where track[i].y < floor + height * 0.02 && track[i - 1].y < floor + height * 0.02 {
+                let step = SIMD2(track[i].x - track[i - 1].x, track[i].z - track[i - 1].z)
+                speeds.append(simd_length(step) * Float(index.fps))
+            }
+        }
+        guard !speeds.isEmpty else { return nil }
+        return speeds.sorted()[speeds.count / 2]
+    }
+}
+
+extension JointPose {
+    /// Splits a transform with uniform-ish scale and no shear back into its parts.
+    init(matrix m: simd_float4x4) {
+        let c0 = SIMD3(m.columns.0.x, m.columns.0.y, m.columns.0.z)
+        let c1 = SIMD3(m.columns.1.x, m.columns.1.y, m.columns.1.z)
+        let c2 = SIMD3(m.columns.2.x, m.columns.2.y, m.columns.2.z)
+        let s = SIMD3(simd_length(c0), simd_length(c1), simd_length(c2))
+        let r = simd_float3x3(c0 / s.x, c1 / s.y, c2 / s.z)
+        self.init(translation: m.position, rotation: simd_normalize(simd_quatf(r)), scale: s)
     }
 }
 

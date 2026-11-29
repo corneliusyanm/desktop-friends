@@ -4,8 +4,7 @@ import AppKit
 ///
 /// - `DF_DEBUG=1`: print diagnostics to stderr.
 /// - `DF_AUTOQUIT_SECONDS=30`: quit after 30 seconds (used for measurements).
-/// - `DF_SPIKE_MODE=walk|idle|rest|cycle`: force one behavior in the M0 spike.
-/// - `DF_WALK_FPS=30`, `DF_IDLE_FPS=15`: frame rates while walking and while idle.
+/// - `DF_FORCE_STATE=wander|idle|sit|lie|sleep|...`: keep the dog in one state (measurements).
 /// - `DF_PET=shiba`: which `Resources/Pets/<id>/pet.json` to load.
 /// - `DF_RESOURCES=/some/folder`: load `Pets/` and `Models/` from there instead of the bundle.
 /// - `DF_SNAPSHOT=/some/folder`: render a few poses off screen, save PNGs there, print checks, quit.
@@ -23,9 +22,7 @@ enum DebugOptions {
     #endif
 
     static let verbose = env["DF_DEBUG"] == "1"
-    static let spikeMode = env["DF_SPIKE_MODE"] ?? "cycle"
-    static let walkFPS = Int(env["DF_WALK_FPS"] ?? "") ?? 30
-    static let idleFPS = Int(env["DF_IDLE_FPS"] ?? "") ?? 15
+    static let forcedState = env["DF_FORCE_STATE"].flatMap(DogState.init(rawValue:))
     static let petID = env["DF_PET"] ?? "shiba"
     static let snapshotPath = env["DF_SNAPSHOT"]
     static let pitchDegrees = Float(env["DF_PITCH_DEGREES"] ?? "") ?? 12

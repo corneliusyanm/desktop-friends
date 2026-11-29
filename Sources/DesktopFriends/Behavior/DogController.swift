@@ -1,0 +1,104 @@
+import Foundation
+import simd
+
+/// One dog: its behavior (what it is doing) turned into what you see (animation, facing,
+/// head turn, tail wag, position). The strip it lives on drives it every frame.
+@MainActor
+final class DogController {
+    let pet: Pet
+    let player: PosePlayer
+    private(set) var behavior: DogBehavior
+    /// The cursor in this dog's world (meters), while it is near.
+    var cursorWorld: SIMD3<Float>?
+    private(set) var cursorIsNear = false
+
+    private var yaw: Float = 0
+    private var happyTime: Double = 0
+    private var animation = ""
+
+    init(pet: Pet, x: Float, seed: UInt64) {
+        self.pet = pet
+        player = PosePlayer(pet: pet)
+        behavior = DogBehavior(
+            personality: pet.definition.personality,
+            speeds: .init(walk: pet.groundSpeed(for: "walk"), run: pet.groundSpeed(for: "run")),
+            x: x, seed: seed)
+        if let forced = DebugOptions.forcedState { behavior.force(forced) }
+        show(dt: 0)
+    }
+
+    var state: DogState { behavior.state }
+
+    /// Frames per second this dog needs right now (more while poses are still blending).
+    var framesPerSecond: Int {
+        let wanted = behavior.look.framesPerSecond
+        return player.isSettling ? max(wanted, 30) : wanted
+    }
+
+    func handle(_ event: DogEvent, context: DogContext) {
+        behavior.handle(event, context: context)
+    }
+
+    /// Tells the dog whether the cursor is near; only changes become events.
+    func setCursorNear(_ near: Bool, context: DogContext) {
+        guard near != cursorIsNear else { return }
+        cursorIsNear = near
+        behavior.handle(.cursorNear(near), context: context)
+    }
+
+    func update(dt: Double, context: DogContext) {
+        let before = behavior.state
+        behavior.update(dt: dt, context: context)
+        if behavior.state != before {
+            debugLog("\(pet.definition.id): \(before.rawValue) -> \(behavior.state.rawValue), energy \(String(format: "%.2f", behavior.energy))")
+        }
+        if let forced = DebugOptions.forcedState, behavior.state != forced, forced != .lookAtCursor {
+            behavior.force(forced)
+        }
+        show(dt: dt)
+    }
+
+    /// Moves the dog by `dx` meters, walk target included (used when it changes display).
+    func shift(by dx: Float) {
+        behavior.shift(by: dx)
+        pet.position.x += dx
+    }
+
+    private func show(dt: Double) {
+        let look = behavior.look
+        if look.animation != animation {
+            player.play(state: look.animation, fade: animation.isEmpty ? 0 : 0.3)
+            animation = look.animation
+        }
+
+        player.wagAmplitude = 0.08 + 0.42 * look.wag
+        player.wagFrequency = 0.8 + 2.6 * look.wag
+        switch look.attention {
+        case .none: player.lookTarget = nil
+        case .viewer: player.lookTarget = SIMD3(pet.position.x, 0.5, 4)
+        case .cursor: player.lookTarget = cursorWorld ?? SIMD3(pet.position.x, 0.5, 4)
+        }
+
+        // Side on while walking; partly toward the viewer when resting or paying attention.
+        // Turning around passes through facing the viewer, which looks friendlier.
+        let base: Float = behavior.facingRight ? 0 : -.pi
+        let towardViewer: Float = behavior.facingRight ? -1 : 1
+        let target = base + towardViewer * 0.55 * look.faceViewer
+        yaw += (target - yaw) * min(1, Float(dt) * 6)
+
+        // A few happy bounces.
+        var bounce: Float = 0
+        if behavior.state == .happy {
+            happyTime += dt
+            let fade = Float(max(0, 1 - happyTime / 1.4))
+            bounce = max(0, sin(Float(happyTime) * 2 * .pi * 1.7)) * 0.035 * fade
+        } else {
+            happyTime = 0
+        }
+
+        pet.position = SIMD3(behavior.x, behavior.height + bounce, 0)
+        pet.yaw = yaw
+        player.advance(dt)
+        player.apply()
+    }
+}

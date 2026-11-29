@@ -19,6 +19,9 @@ struct MenuBarContent: View {
         Button(model.dogsVisible ? "Hide Dogs" : "Show Dogs") {
             model.toggleDogs()
         }
+        Toggle("Walk on Screen Edge", isOn: Binding(
+            get: { model.walksOnScreenEdge },
+            set: { model.setWalksOnScreenEdge($0) }))
         Divider()
         Button("Quit Desktop Friends") {
             NSApp.terminate(nil)

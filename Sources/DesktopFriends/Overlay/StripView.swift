@@ -1,10 +1,10 @@
 import AppKit
 import QuartzCore
 
-/// View backed by a CAMetalLayer. RealityKit renders the strip into it.
+/// View backed by a CAMetalLayer. StripRenderer draws the strip into it.
 final class StripView: NSView {
     let metalLayer = CAMetalLayer()
-    var onMouseDown: ((NSPoint) -> Void)?
+    var onMouseDown: ((NSEvent, NSPoint) -> Void)?
     var onSizeChange: ((CGSize) -> Void)?
 
     override init(frame: NSRect) {
@@ -38,6 +38,6 @@ final class StripView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        onMouseDown?(convert(event.locationInWindow, from: nil))
+        onMouseDown?(event, convert(event.locationInWindow, from: nil))
     }
 }
