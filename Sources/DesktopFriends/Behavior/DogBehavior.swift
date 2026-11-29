@@ -9,6 +9,8 @@ enum DogState: String, CaseIterable, Sendable {
 enum DogEvent: Equatable, Sendable {
     /// The cursor came near (true) or left (false).
     case cursorNear(Bool)
+    /// The cursor is right over the dog: it always looks.
+    case hovered
     case clicked
     case doubleClicked
     case petted
@@ -45,6 +47,8 @@ struct DogLook: Equatable, Sendable {
     var wag: Float
     /// Frames per second this moment needs. 0 means nothing moves.
     var framesPerSecond: Int
+    /// Shaking itself off after landing.
+    var shake = false
 
     enum Attention: Equatable, Sendable {
         case none, cursor, viewer
@@ -77,6 +81,8 @@ struct DogBehavior {
     private(set) var secondsSinceInteraction: Double = 0
     /// Which idle animation the current idle uses (idle, lookAround, sniff).
     private(set) var idleVariant = "idle"
+    /// 0...1. Petting raises it; it drifts back to 0.5. Happier dogs wag more.
+    private(set) var happiness: Double = 0.5
 
     private var verticalSpeed: Float = 0
     private var cursorIsNear = false
@@ -84,6 +90,7 @@ struct DogBehavior {
     private var postureBeforeLook: DogState = .idle
     private var alertActive = false
     private var watchingViewer = false
+    private var landed = false
     private var rng: SeededRandom
 
     init(personality: PetDefinition.Personality, speeds: Speeds, x: Float = 0, seed: UInt64) {
@@ -110,6 +117,13 @@ struct DogBehavior {
             } else if state == .lookAtCursor {
                 cursorLeftAt = timeInState
             }
+        case .hovered:
+            cursorIsNear = true
+            cursorLeftAt = nil
+            if [.idle, .wander, .sit, .lie].contains(state) {
+                postureBeforeLook = state == .wander ? .idle : state
+                enter(.lookAtCursor, length: .infinity, context: context)
+            }
         case .clicked:
             interacted()
             if state == .sleep || state == .lie {
@@ -123,7 +137,12 @@ struct DogBehavior {
             if ![.dragged, .falling].contains(state) { enter(.bark, context: context) }
         case .petted:
             interacted()
-            if ![.dragged, .falling].contains(state) { enter(.happy, context: context) }
+            happiness = min(1, happiness + 0.12)
+            if state == .happy {
+                timeInState = 0  // keep being happy while the petting goes on
+            } else if ![.dragged, .falling].contains(state) {
+                enter(.happy, context: context)
+            }
         case .dragStarted:
             interacted()
             enter(.dragged, length: .infinity, context: context)
@@ -151,6 +170,7 @@ struct DogBehavior {
         timeInState += dt
         secondsSinceInteraction += dt
         updateEnergy(dt: dt, context: context)
+        happiness += (0.5 - happiness) * min(1, dt / 600)
 
         switch state {
         case .wander, .run:
@@ -161,7 +181,8 @@ struct DogBehavior {
             if height <= 0 {
                 height = 0
                 verticalSpeed = 0
-                enter(.happy, context: context)  // lands and shakes off
+                enter(.happy, context: context)
+                landed = true  // shakes itself off first
             }
         case .dragged:
             break
@@ -201,7 +222,8 @@ struct DogBehavior {
         let fast = 30, calm = 15
         switch state {
         case .idle:
-            return DogLook(animation: idleVariant, attention: .none, faceViewer: 0.6, wag: 0.25, framesPerSecond: calm)
+            return DogLook(animation: idleVariant, attention: .none, faceViewer: 0.6,
+                           wag: Float(0.1 + happiness * 0.3), framesPerSecond: calm)
         case .wander:
             return DogLook(animation: "walk", attention: .none, faceViewer: 0, wag: 0.3, framesPerSecond: fast)
         case .run:
@@ -217,7 +239,8 @@ struct DogBehavior {
             let posture = postureBeforeLook == .sit ? "sit" : postureBeforeLook == .lie ? "lie" : "idle"
             return DogLook(animation: posture, attention: .cursor, faceViewer: 0.6, wag: 0.5, framesPerSecond: fast)
         case .happy:
-            return DogLook(animation: "happy", attention: .viewer, faceViewer: 1, wag: 1, framesPerSecond: fast)
+            return DogLook(animation: "happy", attention: .viewer, faceViewer: 1, wag: 1, framesPerSecond: fast,
+                           shake: landed && timeInState < 0.9)
         case .bark:
             return DogLook(animation: "bark", attention: .viewer, faceViewer: 1, wag: 0.4, framesPerSecond: fast)
         case .alert:
@@ -237,6 +260,7 @@ struct DogBehavior {
 
     private mutating func enter(_ next: DogState, length: Double? = nil, context: DogContext) {
         if next != .sit { watchingViewer = false }
+        landed = false
         if next != .lookAtCursor { cursorLeftAt = nil }
         state = next
         timeInState = 0

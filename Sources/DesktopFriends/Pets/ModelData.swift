@@ -17,6 +17,16 @@ struct ModelData: Sendable {
     let frames: [JointPose]
     /// Joints that skin at least one vertex (helper joints like IK targets are left out).
     let skinningJoints: [Int]
+    /// Hit shape: one capsule per joint that moves vertices, fitted to those vertices and stored
+    /// in the joint's own space so it follows the pose. Units are model units.
+    let hitCapsules: [HitCapsule]
+
+    struct HitCapsule: Equatable, Sendable {
+        let joint: Int
+        let start: SIMD3<Float>
+        let end: SIMD3<Float>
+        let radius: Float
+    }
 
     var jointCount: Int { index.joints.count }
     var frameCount: Int { index.frameCount }
@@ -99,6 +109,66 @@ struct ModelData: Sendable {
         }
         skinningJoints = used.sorted()
         self.index = index
+        hitCapsules = Self.makeHitCapsules(vertices: vertices, count: vertexCount, stride: vertexStride,
+                                           restPose: restPose, inverseBind: inverseBind, parents: index.parents)
+    }
+
+    /// For each joint: take the vertices it moves most, run a line from the joint toward their
+    /// middle, keep the part of that line the vertices span (10th to 90th percentile), and use
+    /// the 75th percentile distance to it as the radius.
+    private static func makeHitCapsules(vertices: Data, count: Int, stride: Int, restPose: [JointPose],
+                                        inverseBind: [simd_float4x4], parents: [Int]) -> [HitCapsule] {
+        var globals: [simd_float4x4] = []
+        var unused: [simd_float4x4] = []
+        computeSkinning(pose: restPose, parents: parents, inverseBind: inverseBind, globals: &globals, palette: &unused)
+        var byJoint = [[SIMD3<Float>]](repeating: [], count: parents.count)
+        vertices.withUnsafeBytes { raw in
+            for v in 0..<count {
+                let base = v * stride
+                var best: Float = 0
+                var owner = -1
+                for k in 0..<4 {
+                    let w = raw.loadUnaligned(fromByteOffset: base + 24 + k * 4, as: Float.self)
+                    if w > best {
+                        best = w
+                        owner = Int(raw.loadUnaligned(fromByteOffset: base + 40 + k * 2, as: UInt16.self))
+                    }
+                }
+                guard owner >= 0, owner < parents.count else { continue }
+                byJoint[owner].append(SIMD3(raw.loadUnaligned(fromByteOffset: base, as: Float.self),
+                                            raw.loadUnaligned(fromByteOffset: base + 4, as: Float.self),
+                                            raw.loadUnaligned(fromByteOffset: base + 8, as: Float.self)))
+            }
+        }
+        func percentile(_ values: [Float], _ q: Float) -> Float {
+            let sorted = values.sorted()
+            return sorted[Int(Float(sorted.count - 1) * q)]
+        }
+        return parents.indices.compactMap { j in
+            let points = byJoint[j]
+            guard points.count >= 3 else { return nil }
+            let origin = globals[j].position
+            let middle = points.reduce(SIMD3<Float>.zero, +) / Float(points.count)
+            let toMiddle = middle - origin
+            let axis = simd_length(toMiddle) > 1e-5 ? simd_normalize(toMiddle) : SIMD3<Float>(0, 1, 0)
+            let along = points.map { simd_dot($0 - origin, axis) }
+            let a = origin + axis * percentile(along, 0.1)
+            let b = origin + axis * percentile(along, 0.9)
+            let radius = percentile(points.map { segmentDistance($0, a, b) }, 0.75)
+            let toLocal = globals[j].inverse
+            func local(_ p: SIMD3<Float>) -> SIMD3<Float> {
+                let l = toLocal * SIMD4(p, 1)
+                return SIMD3(l.x, l.y, l.z)
+            }
+            return HitCapsule(joint: j, start: local(a), end: local(b), radius: radius)
+        }
+    }
+
+    static func segmentDistance(_ p: SIMD3<Float>, _ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float {
+        let ab = b - a
+        let length2 = simd_length_squared(ab)
+        let t = length2 > 0 ? min(max(simd_dot(p - a, ab) / length2, 0), 1) : 0
+        return simd_distance(p, a + ab * t)
     }
 
     /// Pose of every joint at a timeline frame.

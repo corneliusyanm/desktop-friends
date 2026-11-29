@@ -40,6 +40,13 @@ final class PosePlayer {
     private var wagPhase: Float = 0
     /// Fixed tail angle in radians instead of the wag cycle (used by snapshot checks).
     var wagOverride: Float?
+    /// 0...1: shaking itself off (fast roll of the body). Set by the controller.
+    var shake: Float = 0
+    /// 0...1: slow sway, for hanging in the air while dragged.
+    var sway: Float = 0
+    /// 0...1: head thrown up for a bark. The controller pulses it.
+    var barkPulse: Float = 0
+    private var motionTime: Float = 0
 
     private(set) var currentState: String?
 
@@ -118,6 +125,7 @@ final class PosePlayer {
         let lookGoal: Float = lookTarget == nil ? 0 : 1
         lookWeight += (lookGoal - lookWeight) * min(1, Float(dt) * 5)
         wagPhase = (wagPhase + Float(dt) * wagFrequency * 2 * .pi).truncatingRemainder(dividingBy: 2 * .pi)
+        motionTime = (motionTime + Float(dt)).truncatingRemainder(dividingBy: 1000)
     }
 
     /// True while something still changes without the clip playing (blends, head turn, wag).
@@ -150,8 +158,30 @@ final class PosePlayer {
         if lookWeight > 0.001, let target = lookTarget ?? lastLookTarget {
             pet.look(at: target, weight: smooth(lookWeight), in: &pose)
         }
+        addBodyMotion(to: &pose)
         addTailWag(to: &pose)
         pet.setPose(pose)
+    }
+
+    /// Shake (fast roll around the body's length) and sway (slow swing while held).
+    private func addBodyMotion(to pose: inout [JointPose]) {
+        if barkPulse > 0 {
+            for j in [pet.rig.neck.first, pet.rig.head].compactMap({ $0 }) {
+                pet.rotate(joint: j, in: &pose, by: 0.2 * barkPulse, aroundPetAxis: [0, 0, 1])
+            }
+        }
+        guard let body = pet.rig.body, shake > 0 || sway > 0 else { return }
+        if shake > 0 {
+            let roll = sin(motionTime * 2 * .pi * 7) * 0.32 * shake
+            pet.rotate(joint: body, in: &pose, by: roll, aroundPetAxis: [1, 0, 0])
+            if let neck = pet.rig.neck.first {
+                pet.rotate(joint: neck, in: &pose, by: -roll * 0.6, aroundPetAxis: [1, 0, 0])
+            }
+        }
+        if sway > 0 {
+            pet.rotate(joint: body, in: &pose, by: sin(motionTime * 2 * .pi * 0.8) * 0.1 * sway, aroundPetAxis: [1, 0, 0])
+            pet.rotate(joint: body, in: &pose, by: sin(motionTime * 2 * .pi * 0.55) * 0.06 * sway, aroundPetAxis: [0, 0, 1])
+        }
     }
 
     private func smooth(_ w: Float) -> Float {

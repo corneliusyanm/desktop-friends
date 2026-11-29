@@ -97,10 +97,11 @@ final class OverlayController {
             let geometry = Self.geometry(screenFrame: screen.frame, visibleFrame: screen.visibleFrame,
                                          ground: settings.settings.ground)
             if let strip = strips[id] {
-                strip.update(geometry: geometry, screenFrame: screen.frame)
+                strip.update(geometry: geometry, screenFrame: screen.frame, visibleTop: screen.visibleFrame.maxY)
             } else {
                 do {
-                    let strip = try Strip(geometry: geometry, screenFrame: screen.frame, device: device)
+                    let strip = try Strip(geometry: geometry, screenFrame: screen.frame,
+                                          visibleTop: screen.visibleFrame.maxY, device: device)
                     strip.contextProvider = { [weak self] strip in self?.context(for: strip) ?? DogContext(walkable: -1...1) }
                     strip.onDogLeft = { [weak self] dog, strip, right in self?.move(dog, from: strip, towardRight: right) }
                     strip.setVisible(visible)

@@ -5,7 +5,12 @@ import QuartzCore
 final class StripView: NSView {
     let metalLayer = CAMetalLayer()
     var onMouseDown: ((NSEvent, NSPoint) -> Void)?
+    var onMouseDragged: ((NSEvent, NSPoint) -> Void)?
+    var onMouseUp: ((NSEvent, NSPoint) -> Void)?
     var onSizeChange: ((CGSize) -> Void)?
+    /// The cursor to show while it is over this view (set by the strip), or nil for the arrow.
+    var hoverCursor: NSCursor?
+    private var cursorArea: NSTrackingArea?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -37,7 +42,27 @@ final class StripView: NSView {
         onSizeChange?(bounds.size)
     }
 
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let cursorArea { removeTrackingArea(cursorArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.cursorUpdate, .activeAlways, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        cursorArea = area
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        (hoverCursor ?? .arrow).set()
+    }
+
     override func mouseDown(with event: NSEvent) {
         onMouseDown?(event, convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        onMouseDragged?(event, convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        onMouseUp?(event, convert(event.locationInWindow, from: nil))
     }
 }

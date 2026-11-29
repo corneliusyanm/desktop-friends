@@ -95,5 +95,56 @@ enum Shaders {
         float a = s.size.z * (1.0 - smoothstep(0.15, 1.0, length(in.uv)));
         return float4(0.0, 0.0, 0.0, a);   // premultiplied
     }
+
+    struct HeartUniforms {
+        float4x4 viewProjection;
+        float4 right;
+        float4 up;
+    };
+
+    struct HeartInstance {
+        float4 center;   // xyz, w = size in meters
+        float4 color;    // linear rgb, a = opacity
+    };
+
+    struct HeartOut {
+        float4 position [[position]];
+        float2 uv;
+        float4 color;
+    };
+
+    // Little hearts that float up after petting: camera-facing quads, heart drawn by math.
+    vertex HeartOut heart_vertex(uint vid [[vertex_id]], uint iid [[instance_id]],
+                                 constant HeartUniforms &u [[buffer(0)]],
+                                 constant HeartInstance *hearts [[buffer(1)]]) {
+        float2 corners[4] = { float2(-1, -1), float2(1, -1), float2(-1, 1), float2(1, 1) };
+        float2 c = corners[vid];
+        HeartInstance h = hearts[iid];
+        float3 p = h.center.xyz + (u.right.xyz * c.x + u.up.xyz * c.y) * h.center.w;
+        HeartOut out;
+        out.position = u.viewProjection * float4(p, 1.0);
+        out.uv = c;
+        out.color = h.color;
+        return out;
+    }
+
+    float dot2(float2 v) { return dot(v, v); }
+
+    // Signed distance to a heart shape (Inigo Quilez), tip at (0, 0), top near y = 1.
+    float heartDistance(float2 p) {
+        p.x = abs(p.x);
+        if (p.y + p.x > 1.0) { return sqrt(dot2(p - float2(0.25, 0.75))) - sqrt(2.0) / 4.0; }
+        return sqrt(min(dot2(p - float2(0.0, 1.0)), dot2(p - 0.5 * max(p.x + p.y, 0.0)))) * sign(p.x - p.y);
+    }
+
+    fragment float4 heart_fragment(HeartOut in [[stage_in]]) {
+        float2 p = float2(in.uv.x * 0.72, in.uv.y * 0.62 + 0.45);
+        float d = heartDistance(p);
+        float shape = 1.0 - smoothstep(-0.02, 0.02, d);
+        float shine = (1.0 - smoothstep(0.0, 0.14, length(p - float2(-0.22, 0.72)))) * 0.45;
+        float a = shape * in.color.a;
+        float3 rgb = mix(in.color.rgb, float3(1.0), shine);
+        return float4(rgb * a, a);   // premultiplied
+    }
     """
 }

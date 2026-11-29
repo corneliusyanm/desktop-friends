@@ -2,6 +2,7 @@ import AppKit
 import ImageIO
 import Metal
 import UniformTypeIdentifiers
+import simd
 
 /// `DF_SNAPSHOT=<folder>` (debug builds only): renders a few poses off screen, saves PNGs,
 /// prints checks, then quits. Verifies transparency, size, facing and joint control without
@@ -39,6 +40,13 @@ enum SnapshotRunner {
         let data = pet.asset.data
         print("model: \(data.index.vertexCount) vertices, \(data.index.triangles) triangles, \(data.jointCount) joints "
               + "(\(data.skinningJoints.count) skin the mesh), \(data.frameCount) frames at \(data.index.fps) fps")
+        if DebugOptions.verbose {
+            let toPoints = pet.definition.scale * renderer.pointsPerMeter
+            for c in data.hitCapsules.sorted(by: { $0.radius > $1.radius }) {
+                print(String(format: "capsule %@: length %.1f pt, radius %.1f pt", data.index.joints[c.joint],
+                             simd_distance(c.start, c.end) * toPoints, c.radius * toPoints))
+            }
+        }
         print("tail joints \(pet.rig.tail), head \(pet.rig.head.map(String.init) ?? "none"), feet \(pet.rig.feet.map(\.paw))")
 
         let shots: [(name: String, state: String, time: Double, wag: Float?, yaw: Float)] = [
@@ -59,7 +67,7 @@ enum SnapshotRunner {
             pet.yaw = shot.yaw
             let snap = try renderer.snapshot(pixelWidth: Int(points.width * scale), pixelHeight: Int(points.height * scale))
             try writePNG(snap.image, to: folder.appending(path: "\(shot.name).png"))
-            report(shot.name, snap, scale: scale, predicted: renderer.viewRect(of: pet))
+            report(shot.name, snap, scale: scale, renderer: renderer, pet: pet)
         }
     }
 
@@ -81,17 +89,25 @@ enum SnapshotRunner {
             let parts = entry.split(separator: "+")
             if !player.play(state: String(parts[0]), fade: 0) { print("no state \(parts[0])") }
             if parts.contains("look") { player.lookTarget = SIMD3(pet.position.x, 0.45, 3) }
+            if parts[0] == "dragged" { pet.position.y = 0.12; player.sway = 1 }
+            if parts.contains("shake") { player.shake = 1 }
             pets.append(pet)
             players.append(player)
         }
         renderer.pets = pets
         print("ground speeds: walk \(first.groundSpeed(for: "walk")) m/s, run \(first.groundSpeed(for: "run")) m/s")
         for (name, yaw) in [("states", Float(0)), ("states-3q", Float(-0.6))] {
-            for (pet, player) in zip(pets, players) {
+            for (i, (pet, player)) in zip(pets, players).enumerated() {
                 pet.yaw = yaw
+                let lift = pet.position.y
                 for _ in 0..<90 { player.advance(1.0 / 30) }
                 player.apply()
+                pet.position.y = lift
+                if states[i].contains("hearts") {
+                    for _ in 0..<5 { renderer.spawnHeart(near: pet.headWorldPosition + SIMD3(0, 0.05, 0)) }
+                }
             }
+            renderer.updateHearts(dt: 0.45)
             let snap = try renderer.snapshot(pixelWidth: Int(width), pixelHeight: 200)
             try writePNG(snap.image, to: folder.appending(path: "\(name).png"))
         }
@@ -126,28 +142,41 @@ enum SnapshotRunner {
         }
     }
 
-    /// Prints where pixels were drawn (points, origin bottom-left) next to the hit rectangle.
-    private static func report(_ name: String, _ snap: StripRenderer.Snapshot, scale: CGFloat, predicted: CGRect?) {
+    /// Compares the hit shape with the drawn pixels: how much of the dog is clickable, and how
+    /// much clickable area is empty (sampled every 2 px inside the dog's drawn box).
+    private static func report(_ name: String, _ snap: StripRenderer.Snapshot, scale: CGFloat,
+                               renderer: StripRenderer, pet: Pet) {
         var minX = snap.width, minY = snap.height, maxX = -1, maxY = -1
         for y in 0..<snap.height {
             let row = y * snap.width * 4
-            // Count only clearly visible pixels, not the faint shadow.
             for x in 0..<snap.width where snap.bytes[row + x * 4 + 3] > 200 {
                 minX = min(minX, x); maxX = max(maxX, x)
                 minY = min(minY, y); maxY = max(maxY, y)
             }
         }
-        let corner = snap.bytes[3]
         guard maxX >= 0 else {
-            print("\(name): nothing drawn, corner alpha \(corner)")
+            print("\(name): nothing drawn, corner alpha \(snap.bytes[3])")
             return
         }
-        let drawn = CGRect(
-            x: CGFloat(minX) / scale, y: CGFloat(snap.height - 1 - maxY) / scale,
-            width: CGFloat(maxX - minX + 1) / scale, height: CGFloat(maxY - minY + 1) / scale)
-        let covered = predicted.map { $0.contains(drawn) } ?? false
-        print("\(name): drawn \(format(drawn)), hit rect \(predicted.map(format) ?? "none"), "
-              + "hit rect covers it: \(covered), corner alpha \(corner)")
+        var dog = 0, dogHit = 0, empty = 0, emptyHit = 0
+        for y in Swift.stride(from: max(minY - 20, 0), through: min(maxY + 20, snap.height - 1), by: 2) {
+            for x in Swift.stride(from: max(minX - 20, 0), through: min(maxX + 20, snap.width - 1), by: 2) {
+                let alpha = snap.bytes[(y * snap.width + x) * 4 + 3]
+                let point = CGPoint(x: CGFloat(x) / scale, y: CGFloat(snap.height - 1 - y) / scale)
+                let hit = renderer.hitTest(pet, at: point)
+                if alpha > 200 {
+                    dog += 1
+                    if hit { dogHit += 1 }
+                } else if alpha < 10 {
+                    empty += 1
+                    if hit { emptyHit += 1 }
+                }
+            }
+        }
+        let size = CGSize(width: CGFloat(maxX - minX + 1) / scale, height: CGFloat(maxY - minY + 1) / scale)
+        print(String(format: "%@: %.0f x %.0f pt, clickable %.1f%% of the dog, %.1f%% of nearby empty space clickable, corner alpha %d",
+                     name, size.width, size.height, Double(dogHit) * 100 / Double(max(dog, 1)),
+                     Double(emptyHit) * 100 / Double(max(empty, 1)), snap.bytes[3]))
     }
 
     private static func format(_ r: CGRect) -> String {

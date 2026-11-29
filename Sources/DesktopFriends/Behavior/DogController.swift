@@ -11,7 +11,11 @@ final class DogController {
     /// The cursor in this dog's world (meters), while it is near.
     var cursorWorld: SIMD3<Float>?
     private(set) var cursorIsNear = false
+    private(set) var isHovered = false
 
+    /// Called when the dog starts a bark (sound).
+    var onBark: ((DogController) -> Void)?
+    private var shownState: DogState = .idle
     private var yaw: Float = 0
     private var happyTime: Double = 0
     private var animation = ""
@@ -46,11 +50,24 @@ final class DogController {
         behavior.handle(.cursorNear(near), context: context)
     }
 
+    /// The cursor is right over the dog (it always looks then).
+    func setHovered(_ hovered: Bool, context: DogContext) {
+        guard hovered != isHovered else { return }
+        isHovered = hovered
+        if hovered { behavior.handle(.hovered, context: context) }
+    }
+
+    /// Holds the dog at a spot while it is dragged (meters; height above its ground).
+    func hold(x: Float, height: Float) {
+        behavior.place(x: x, height: max(0, height))
+    }
+
     func update(dt: Double, context: DogContext) {
-        let before = behavior.state
         behavior.update(dt: dt, context: context)
-        if behavior.state != before {
-            debugLog("\(pet.definition.id): \(before.rawValue) -> \(behavior.state.rawValue), energy \(String(format: "%.2f", behavior.energy))")
+        if behavior.state != shownState {
+            debugLog("\(pet.definition.id): \(shownState.rawValue) -> \(behavior.state.rawValue), energy \(String(format: "%.2f", behavior.energy))")
+            if behavior.state == .bark { onBark?(self) }
+            shownState = behavior.state
         }
         if let forced = DebugOptions.forcedState, behavior.state != forced, forced != .lookAtCursor {
             behavior.force(forced)
@@ -71,6 +88,11 @@ final class DogController {
             animation = look.animation
         }
 
+        player.shake += ((look.shake ? 1 : 0) - player.shake) * min(1, Float(dt) * 12)
+        player.sway += ((behavior.state == .dragged ? 1 : 0) - player.sway) * min(1, Float(dt) * 4)
+        // Two quick head tosses per bark.
+        let t = Float(behavior.timeInState)
+        player.barkPulse = behavior.state == .bark && t < 0.7 ? pow(max(0, sin(t / 0.35 * .pi)), 0.6) : 0
         player.wagAmplitude = 0.08 + 0.42 * look.wag
         player.wagFrequency = 0.8 + 2.6 * look.wag
         switch look.attention {

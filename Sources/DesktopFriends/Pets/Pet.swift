@@ -43,6 +43,7 @@ struct Rig {
         let turns: [Turn]
         let blend: Double
         let sink: Float
+        let ground: Bool
         /// Base frame from another clip, if the recipe asks for one.
         let base: (clip: ModelIndex.Clip, time: Double)?
     }
@@ -50,6 +51,7 @@ struct Rig {
     let parents: [Int]
     let roots: [Int]
     let feet: [Foot]
+    let body: Int?
     let head: Int?
     let neck: [Int]
     let tail: [Int]
@@ -155,7 +157,8 @@ final class Pet {
                                 radians: turn.degrees * .pi / 180)
             }.sorted { $0.joint < $1.joint }
             let base = recipe.baseClip.flatMap { index.clip(named: $0) }.map { ($0, recipe.baseTime ?? 0) }
-            recipes[name] = Rig.Recipe(turns: turns, blend: recipe.blend ?? 0.6, sink: recipe.sink ?? 0, base: base)
+            recipes[name] = Rig.Recipe(turns: turns, blend: recipe.blend ?? 0.6, sink: recipe.sink ?? 0,
+                                       ground: recipe.ground ?? true, base: base)
         }
 
         let footIndices = feet.map(\.paw)
@@ -173,6 +176,7 @@ final class Pet {
             parents: parents,
             roots: parents.indices.filter { parents[$0] < 0 },
             feet: feet,
+            body: definition.bones.body.flatMap(index.joint(named:)) ?? parents.firstIndex { $0 < 0 },
             head: definition.bones.head.flatMap(index.joint(named:)),
             neck: (definition.bones.neck ?? []).compactMap(index.joint(named:)),
             tail: definition.bones.tail.compactMap(index.joint(named:)),
@@ -227,7 +231,7 @@ final class Pet {
             rotate(joint: turn.joint, in: &pose, by: turn.radians * weight, aroundPetAxis: turn.axis)
         }
         feetFollowLegs(&pose, weight: weight)
-        ground(&pose, weight: weight, sink: recipe.sink)
+        if recipe.ground { ground(&pose, weight: weight, sink: recipe.sink) }
     }
 
     /// Moves free paw joints (IK style rigs) to where their legs now end.
@@ -278,6 +282,13 @@ final class Pet {
             g[j] = parent >= 0 ? g[parent] * pose[j].matrix : pose[j].matrix
         }
         return g
+    }
+
+    /// World position of the head joint (hearts start here).
+    var headWorldPosition: SIMD3<Float> {
+        let local = rig.head.map { globals[$0].position } ?? SIMD3<Float>(0, 0, 0)
+        let w = modelMatrix * SIMD4(local, 1)
+        return SIMD3(w.x, w.y, w.z)
     }
 
     /// World positions of the joints that move the mesh (for hit testing).

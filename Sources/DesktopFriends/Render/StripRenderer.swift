@@ -31,6 +31,17 @@ final class StripRenderer {
     private let queue: MTLCommandQueue
     private let petPipeline: MTLRenderPipelineState
     private let shadowPipeline: MTLRenderPipelineState
+    private let heartPipeline: MTLRenderPipelineState
+    private var hearts: [Heart] = []
+
+    /// A heart floating up after petting (world meters, seconds).
+    private struct Heart {
+        var position: SIMD3<Float>
+        var velocity: SIMD3<Float>
+        var age: Float = 0
+        var life: Float
+        var size: Float
+    }
     private let petDepth: MTLDepthStencilState
     private let shadowDepth: MTLDepthStencilState
     private var msaaColor: MTLTexture?
@@ -86,6 +97,21 @@ final class StripRenderer {
         blend.destinationAlphaBlendFactor = .oneMinusSourceAlpha
         shadowPipeline = try device.makeRenderPipelineState(descriptor: shadow)
 
+        let heart = MTLRenderPipelineDescriptor()
+        heart.label = "hearts"
+        heart.vertexFunction = library.makeFunction(name: "heart_vertex")
+        heart.fragmentFunction = library.makeFunction(name: "heart_fragment")
+        heart.rasterSampleCount = Self.sampleCount
+        heart.depthAttachmentPixelFormat = Self.depthFormat
+        let heartBlend = heart.colorAttachments[0]!
+        heartBlend.pixelFormat = Self.colorFormat
+        heartBlend.isBlendingEnabled = true
+        heartBlend.sourceRGBBlendFactor = .one
+        heartBlend.sourceAlphaBlendFactor = .one
+        heartBlend.destinationRGBBlendFactor = .oneMinusSourceAlpha
+        heartBlend.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        heartPipeline = try device.makeRenderPipelineState(descriptor: heart)
+
         let depth = MTLDepthStencilDescriptor()
         depth.depthCompareFunction = .less
         depth.isDepthWriteEnabled = true
@@ -106,6 +132,8 @@ final class StripRenderer {
         layer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
         layer.isOpaque = false
         layer.framebufferOnly = true
+        // If the layer changes size, keep the last frame where it was until the next one lands.
+        layer.contentsGravity = .bottomLeft
         layer.maximumDrawableCount = 3
     }
 
@@ -157,6 +185,27 @@ final class StripRenderer {
         )
     }
 
+    /// True when a strip point is over the pet: inside one of its bone capsules, as posed now,
+    /// plus `slack` points.
+    func hitTest(_ pet: Pet, at point: CGPoint, slack: Float = 3) -> Bool {
+        let model = pet.modelMatrix
+        let toPoints = pet.definition.scale * pointsPerMeter
+        let p = SIMD2(Float(point.x), Float(point.y))
+        func screen(_ local: SIMD3<Float>, _ joint: Int) -> SIMD2<Float> {
+            let w = model * (pet.globals[joint] * SIMD4(local, 1))
+            let v = viewPoint(forWorld: SIMD3(w.x, w.y, w.z))
+            return SIMD2(Float(v.x), Float(v.y))
+        }
+        for capsule in pet.asset.data.hitCapsules {
+            let a = screen(capsule.start, capsule.joint), b = screen(capsule.end, capsule.joint)
+            let ab = b - a
+            let length2 = simd_length_squared(ab)
+            let t = length2 > 0 ? min(max(simd_dot(p - a, ab) / length2, 0), 1) : 0
+            if simd_distance(p, a + ab * t) <= capsule.radius * toPoints + slack { return true }
+        }
+        return false
+    }
+
     /// The world point under a strip point, `depth` meters toward the viewer.
     func worldPoint(forView p: CGPoint, depth: Float) -> SIMD3<Float> {
         let u = (Float(p.x) - Float(viewSize.width) / 2) / pointsPerMeter
@@ -174,6 +223,31 @@ final class StripRenderer {
         var rect = CGRect(origin: first, size: .zero)
         for p in points.dropFirst() { rect = rect.union(CGRect(origin: p, size: .zero)) }
         return rect.insetBy(dx: -20, dy: -10)
+    }
+
+    // MARK: Hearts
+
+    /// True while hearts are still floating (the strip keeps drawing at full rate).
+    var hasHearts: Bool { !hearts.isEmpty }
+
+    /// Releases a heart near a world point (above a pet's head).
+    func spawnHeart(near point: SIMD3<Float>) {
+        guard hearts.count < 24 else { return }
+        let jitter = SIMD3<Float>(Float.random(in: -0.06...0.06), Float.random(in: 0...0.04), 0.15)
+        hearts.append(Heart(position: point + jitter,
+                            velocity: SIMD3(Float.random(in: -0.05...0.05), Float.random(in: 0.18...0.26), 0),
+                            life: Float.random(in: 1.1...1.6), size: Float.random(in: 0.022...0.032)))
+    }
+
+    /// Moves hearts along. Call once per frame before drawing.
+    func updateHearts(dt: Double) {
+        let t = Float(dt)
+        for i in hearts.indices {
+            hearts[i].age += t
+            hearts[i].position += hearts[i].velocity * t
+            hearts[i].position.x += sin(hearts[i].age * 6 + Float(i)) * 0.03 * t
+        }
+        hearts.removeAll { $0.age >= $0.life }
     }
 
     // MARK: Drawing
@@ -246,6 +320,25 @@ final class StripRenderer {
             encoder.drawIndexedPrimitives(
                 type: .triangle, indexCount: pet.asset.indexCount, indexType: .uint32,
                 indexBuffer: pet.asset.indexBuffer, indexBufferOffset: 0)
+        }
+        if !hearts.isEmpty {
+            struct HeartUniforms { var viewProjection: simd_float4x4; var right: SIMD4<Float>; var up: SIMD4<Float> }
+            struct HeartInstance { var center: SIMD4<Float>; var color: SIMD4<Float> }
+            var uniforms = HeartUniforms(viewProjection: viewProjection, right: SIMD4(cameraRight, 0), up: SIMD4(cameraUp, 0))
+            let instances = hearts.map { h -> HeartInstance in
+                let k = h.age / h.life
+                let grow = min(1, h.age / 0.2)
+                let fade = 1 - max(0, (k - 0.6) / 0.4)
+                return HeartInstance(center: SIMD4(h.position, h.size * (0.6 + 0.4 * grow)),
+                                     color: SIMD4(0.95, 0.16, 0.32, fade))
+            }
+            encoder.setRenderPipelineState(heartPipeline)
+            encoder.setDepthStencilState(shadowDepth)
+            encoder.setVertexBytes(&uniforms, length: MemoryLayout<HeartUniforms>.stride, index: 0)
+            instances.withUnsafeBytes { raw in
+                if let base = raw.baseAddress { encoder.setVertexBytes(base, length: raw.count, index: 1) }
+            }
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: instances.count)
         }
         encoder.endEncoding()
     }

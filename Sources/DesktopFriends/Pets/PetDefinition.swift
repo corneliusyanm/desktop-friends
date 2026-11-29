@@ -26,6 +26,8 @@ struct PetDefinition: Decodable, Equatable, Sendable {
     var walkSpeed: Float?
     var runSpeed: Float?
     var personality: Personality
+    /// Sound files in `Resources/Sounds/` by event ("bark"). Optional; missing means silent.
+    var sounds: [String: String]?
 
     struct StateLook: Decodable, Equatable, Sendable {
         /// Clip name in the model.
@@ -54,12 +56,16 @@ struct PetDefinition: Decodable, Equatable, Sendable {
         var blend: Double?
         /// Extra drop in meters after grounding (for example to rest the belly on the floor).
         var sink: Float?
+        /// Put the pet back on the ground (default true). Off for poses in the air.
+        var ground: Bool?
         /// Use a frame of another clip as the base instead (seconds from that clip's start).
         var baseClip: String?
         var baseTime: Double?
     }
 
     struct Bones: Decodable, Equatable, Sendable {
+        /// The joint that carries the whole body (shaking, swaying). Default: the first root.
+        var body: String?
         var head: String?
         /// Neck joints from the body outward. Head turns are shared across these and the head.
         var neck: [String]?

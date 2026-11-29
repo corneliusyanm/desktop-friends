@@ -161,6 +161,50 @@ struct DogBehaviorTests {
         #expect(dog.state == .sit)
     }
 
+    @Test func hoverAlwaysGetsALook() {
+        var dog = Self.dog(curiosity: 0)
+        dog.handle(.cursorNear(true), context: Self.day)
+        #expect(dog.state == .idle)  // not curious: ignores a cursor that is only near
+        dog.handle(.hovered, context: Self.day)
+        #expect(dog.state == .lookAtCursor)
+        #expect(dog.look.attention == .cursor)
+    }
+
+    @Test func pettingMakesItHappyAndKeepsItThere() {
+        var dog = Self.dog()
+        let before = dog.happiness
+        dog.handle(.petted, context: Self.day)
+        #expect(dog.state == .happy)
+        #expect(dog.happiness > before)
+        for _ in 0..<10 {  // keep stroking for a while
+            Self.run(&dog, seconds: 1)
+            dog.handle(.petted, context: Self.day)
+        }
+        #expect(dog.state == .happy)
+        #expect(dog.happiness > 0.9)
+        Self.run(&dog, seconds: 3)
+        #expect(dog.state != .happy)
+        Self.run(&dog, seconds: 3600)
+        #expect(dog.happiness < 0.7)  // drifts back toward 0.5
+    }
+
+    @Test func landingShakesThenStops() {
+        var dog = Self.dog()
+        dog.handle(.dragStarted, context: Self.day)
+        dog.place(x: 0, height: 0.3)
+        dog.handle(.dropped(height: 0.3), context: Self.day)
+        #expect(dog.look.shake == false)  // still falling
+        while dog.state == .falling { dog.update(dt: 0.01, context: Self.day) }
+        #expect(dog.state == .happy)
+        #expect(dog.look.shake)
+        Self.run(&dog, seconds: 1)
+        #expect(dog.look.shake == false)
+        // Being petted is happy too, but without the shake.
+        var other = Self.dog()
+        other.handle(.petted, context: Self.day)
+        #expect(other.look.shake == false)
+    }
+
     @Test func frameRateFollowsWhatMoves() {
         var dog = Self.dog()
         #expect(dog.look.framesPerSecond == 15)

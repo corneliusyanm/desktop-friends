@@ -18,14 +18,40 @@ final class Strip: NSObject {
     /// A dog walked past an edge that leads to another display.
     var onDogLeft: ((DogController, Strip, _ towardRight: Bool) -> Void)?
 
+    /// Top of the screen's usable area (global points). A held dog can be lifted up to here.
+    private var visibleTop: CGFloat
+    private var normalFrame: NSRect
+    private var expanded = false
+    private var gesture: Gesture?
+    private var hoveredDog: DogController?
+
+    /// What the mouse is doing to a dog since the button went down.
+    private enum Gesture {
+        /// Not decided yet: a click, a petting stroke, or a pick up.
+        case pending(DogController, start: CGPoint)
+        /// Stroking back and forth over the dog. `extreme` is the farthest x reached in the
+        /// current direction; coming back 10 pt from it counts as one stroke.
+        case petting(DogController, start: CGPoint, extreme: CGFloat, direction: Int)
+        /// Holding the dog. `grab` is the cursor's offset from the dog (meters).
+        case dragging(DogController, grab: SIMD2<Float>)
+
+        var dog: DogController {
+            switch self {
+            case .pending(let d, _), .petting(let d, _, _, _), .dragging(let d, _): d
+            }
+        }
+    }
+
     private var displayLink: CADisplayLink?
     private var lastTimestamp: CFTimeInterval?
     private var framesSinceWake = 0
     private var currentFPS = 0
     private var stats = FrameStats()
 
-    init(geometry: OverlayController.Geometry, screenFrame: NSRect, device: MTLDevice) throws {
+    init(geometry: OverlayController.Geometry, screenFrame: NSRect, visibleTop: CGFloat, device: MTLDevice) throws {
         self.screenFrame = screenFrame
+        self.visibleTop = visibleTop
+        normalFrame = geometry.frame
         panel = OverlayPanel(frame: geometry.frame)
         view = StripView(frame: NSRect(origin: .zero, size: geometry.frame.size))
         StripRenderer.configure(view.metalLayer, device: device)
@@ -38,6 +64,8 @@ final class Strip: NSObject {
         renderer.resize(to: geometry.frame.size)
         view.onSizeChange = { [weak self] size in self?.sizeChanged(size) }
         view.onMouseDown = { [weak self] event, point in self?.mouseDown(event, at: point) }
+        view.onMouseDragged = { [weak self] event, point in self?.mouseDragged(event, at: point) }
+        view.onMouseUp = { [weak self] event, point in self?.mouseUp(event, at: point) }
 
         let link = view.displayLink(target: self, selector: #selector(step(_:)))
         link.add(to: .main, forMode: .common)
@@ -74,13 +102,24 @@ final class Strip: NSObject {
         }
     }
 
-    func update(geometry: OverlayController.Geometry, screenFrame: NSRect) {
+    func update(geometry: OverlayController.Geometry, screenFrame: NSRect, visibleTop: CGFloat) {
         self.screenFrame = screenFrame
+        self.visibleTop = visibleTop
+        normalFrame = geometry.frame
         renderer.groundOffset = Float(geometry.groundOffset)
-        if panel.frame != geometry.frame {
-            panel.setFrame(geometry.frame, display: false)
-        }
+        setExpanded(expanded, force: true)
         wake()
+    }
+
+    /// Grows the panel to the top of the screen while a dog is held or falling, so it can be
+    /// lifted high, and shrinks it back after. The bottom edge never moves, so the ground and
+    /// every world position stay put.
+    private func setExpanded(_ on: Bool, force: Bool = false) {
+        guard on != expanded || force else { return }
+        expanded = on
+        var frame = normalFrame
+        if on { frame.size.height = max(normalFrame.height, visibleTop - normalFrame.minY) }
+        if panel.frame != frame { panel.setFrame(frame, display: false) }
     }
 
     func close() {
@@ -97,9 +136,13 @@ final class Strip: NSObject {
         let local = CGPoint(x: mouse.x - panel.frame.minX, y: mouse.y - panel.frame.minY)
         let context = self.context
         var overDog = false
+        var hovered: DogController?
         for dog in dogs {
             guard let rect = renderer.viewRect(of: dog.pet) else { continue }
-            if rect.contains(local) { overDog = true }
+            if rect.contains(local), renderer.hitTest(dog.pet, at: local) {
+                overDog = true
+                hovered = dog
+            }
             let near = abs(local.x - rect.midX) < 260 && local.y > -40 && local.y < panel.frame.height + 260
             if near { dog.cursorWorld = renderer.worldPoint(forView: local, depth: 0.5) }
             if near != dog.cursorIsNear {
@@ -107,16 +150,101 @@ final class Strip: NSObject {
                 wake()
             }
         }
+        for dog in dogs { dog.setHovered(dog === hovered, context: context) }
+        if gesture != nil {
+            setCursor(.closedHand)
+            return  // keep taking mouse events until the button goes up
+        }
+        if hovered != nil {
+            setCursor(.openHand)
+        } else if hoveredDog != nil {
+            setCursor(nil)
+        }
+        if hovered !== hoveredDog { wake() }
+        hoveredDog = hovered
         if panel.ignoresMouseEvents == overDog {
             panel.ignoresMouseEvents = !overDog
             debugLog(overDog ? "cursor over a dog: panel takes clicks" : "cursor off dogs: clicks pass through")
         }
     }
 
+    private func setCursor(_ cursor: NSCursor?) {
+        view.hoverCursor = cursor
+        (cursor ?? .arrow).set()
+    }
+
+    // MARK: Click, pet, drag
+
     private func mouseDown(_ event: NSEvent, at point: NSPoint) {
-        guard let dog = dogs.last(where: { renderer.viewRect(of: $0.pet)?.contains(point) ?? false }) else { return }
-        debugLog("click \(event.clickCount) on \(dog.pet.definition.id)")
-        dog.handle(event.clickCount >= 2 ? .doubleClicked : .clicked, context: context)
+        guard let dog = dogs.last(where: { renderer.hitTest($0.pet, at: point, slack: 6) }) else { return }
+        gesture = .pending(dog, start: point)
+        setCursor(.closedHand)
+        wake()
+    }
+
+    private func mouseDragged(_ event: NSEvent, at point: NSPoint) {
+        guard let gesture else { return }
+        let context = self.context
+        switch gesture {
+        case .pending(let dog, let start):
+            let dx = point.x - start.x, dy = point.y - start.y
+            if dy > 14, dy > abs(dx) {
+                startDrag(dog, at: point, context: context)
+            } else if abs(dx) > 6 {
+                self.gesture = .petting(dog, start: start, extreme: point.x, direction: dx > 0 ? 1 : -1)
+            }
+        case .petting(let dog, let start, var extreme, var direction):
+            if point.y - start.y > 40 {
+                startDrag(dog, at: point, context: context)  // pulled up: pick it up instead
+                return
+            }
+            let ahead = (point.x - extreme) * CGFloat(direction)
+            if ahead > 0 {
+                extreme = point.x
+            } else if ahead < -10 {
+                // Came back far enough: that is one stroke.
+                direction = -direction
+                extreme = point.x
+                let onDog = renderer.viewRect(of: dog.pet)?.insetBy(dx: -24, dy: -24).contains(point) ?? false
+                if onDog {
+                    dog.handle(.petted, context: context)
+                    renderer.spawnHeart(near: dog.pet.headWorldPosition + SIMD3(0, 0.05, 0))
+                    debugLog("\(dog.pet.definition.id) petted, happiness \(String(format: "%.2f", dog.behavior.happiness))")
+                }
+            }
+            self.gesture = .petting(dog, start: start, extreme: extreme, direction: direction)
+        case .dragging(let dog, let grab):
+            let world = renderer.worldPoint(forView: point, depth: 0)
+            let x = min(max(world.x - grab.x, context.walkable.lowerBound), context.walkable.upperBound)
+            dog.hold(x: x, height: world.y - grab.y)
+        }
+        wake()
+    }
+
+    private func startDrag(_ dog: DogController, at point: CGPoint, context: DogContext) {
+        let world = renderer.worldPoint(forView: point, depth: 0)
+        let grab = SIMD2(world.x - dog.behavior.x, world.y - dog.behavior.height)
+        dog.handle(.dragStarted, context: context)
+        setExpanded(true)
+        gesture = .dragging(dog, grab: grab)
+        debugLog("\(dog.pet.definition.id) picked up")
+    }
+
+    private func mouseUp(_ event: NSEvent, at point: NSPoint) {
+        guard let gesture else { return }
+        self.gesture = nil
+        let context = self.context
+        switch gesture {
+        case .pending(let dog, _):
+            debugLog("click \(event.clickCount) on \(dog.pet.definition.id)")
+            dog.handle(event.clickCount >= 2 ? .doubleClicked : .clicked, context: context)
+        case .petting:
+            break
+        case .dragging(let dog, _):
+            dog.handle(.dropped(height: dog.behavior.height), context: context)
+            debugLog("\(dog.pet.definition.id) dropped from \(String(format: "%.2f", dog.behavior.height)) m")
+        }
+        setCursor(.openHand)
         wake()
     }
 
@@ -138,6 +266,7 @@ final class Strip: NSObject {
         for dog in dogs {
             dog.update(dt: dt, context: context)
         }
+        renderer.updateHearts(dt: dt)
         renderer.render(into: view.metalLayer)
         stats.record(cpu: CACurrentMediaTime() - start, at: now)
         framesSinceWake += 1
@@ -151,7 +280,12 @@ final class Strip: NSObject {
             }
         }
 
-        let wanted = dogs.map(\.framesPerSecond).max() ?? 0
+        if expanded, gesture == nil, !dogs.contains(where: { $0.state == .dragged || $0.state == .falling }) {
+            setExpanded(false)
+        }
+
+        var wanted = dogs.map(\.framesPerSecond).max() ?? 0
+        if renderer.hasHearts { wanted = max(wanted, 30) }
         if wanted == 0 {
             // Nothing here moves (no dogs): draw a couple of frames to clear, then stop.
             if framesSinceWake >= 2 {

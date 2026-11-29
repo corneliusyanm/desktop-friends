@@ -11,6 +11,8 @@ struct AppSettings: Codable, Equatable, Sendable {
     }
 
     var ground: Ground = .dockTop
+    var soundVolume: Float = 0.6
+    var soundMuted = false
 
     init() {}
 
@@ -18,6 +20,8 @@ struct AppSettings: Codable, Equatable, Sendable {
         // Missing keys keep their defaults, so older files still load.
         let c = try decoder.container(keyedBy: CodingKeys.self)
         ground = try c.decodeIfPresent(Ground.self, forKey: .ground) ?? .dockTop
+        soundVolume = try c.decodeIfPresent(Float.self, forKey: .soundVolume) ?? 0.6
+        soundMuted = try c.decodeIfPresent(Bool.self, forKey: .soundMuted) ?? false
     }
 }
 

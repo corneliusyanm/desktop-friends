@@ -45,21 +45,18 @@
       "clip": "Idle"
     },
     "bark": {
-      "clip": "Idle_HitReact_Left",
-      "loop": false
+      "clip": "Idle"
     },
     "alert": {
       "clip": "Idle"
     },
     "dragged": {
-      "clip": "Gallop_Jump",
-      "from": 0.35,
-      "to": 0.35
+      "clip": "Idle",
+      "pose": "dangle"
     },
     "falling": {
-      "clip": "Gallop_Jump",
-      "from": 0.35,
-      "to": 0.35
+      "clip": "Idle",
+      "pose": "dangle"
     }
   },
   "poses": {
@@ -437,9 +434,142 @@
           "degrees": -50
         }
       ]
+    },
+    "dangle": {
+      "blend": 0.25,
+      "ground": false,
+      "turns": [
+        {
+          "joint": "Body",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 24
+        },
+        {
+          "joint": "Neck1",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -10
+        },
+        {
+          "joint": "Head",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -8
+        },
+        {
+          "joint": "FrontShoulder.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -14
+        },
+        {
+          "joint": "FrontShoulder.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -14
+        },
+        {
+          "joint": "FrontLowerLeg.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 14
+        },
+        {
+          "joint": "FrontLowerLeg.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 14
+        },
+        {
+          "joint": "BackLeg.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -16
+        },
+        {
+          "joint": "BackLeg.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -16
+        },
+        {
+          "joint": "BackUpperLeg.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 18
+        },
+        {
+          "joint": "BackUpperLeg.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 18
+        },
+        {
+          "joint": "BackLowerLeg.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -14
+        },
+        {
+          "joint": "BackLowerLeg.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -14
+        },
+        {
+          "joint": "Tail1",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -45
+        }
+      ]
     }
   },
   "bones": {
+    "body": "Body",
     "head": "Head",
     "neck": [
       "Neck1",
