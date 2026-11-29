@@ -167,6 +167,16 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   targets avoid them, a walking dog stops short of a dog ahead, standing or sitting dogs closer
   than 0.55 m step apart, visits end in a sniff or play bow, and a dog about to lie down may
   first walk next to a resting one.
+- **Breed shapes** (pet.json): `shape` (always-on joint turns: Golden ear fold and hanging
+  tail), `sizes` (joint size factors: Corgi ears 1.35, tail 0.45), `stretch` (whole body).
+- **Optional looks.** `playBow` and `eat` states fall back to `idle` on pets that lack them
+  (`DogController.show`). Treats use the model's Eating clip.
+- **Cursor awareness.** A dog that is hovered always looks; one that is only near looks by
+  curiosity. Looking lasts 5 to 12 s, then a 30 s pause, so a parked cursor cannot freeze a
+  dog. `DogContext.cursorX` is set while the cursor is low on the dog's screen; affectionate
+  dogs walk to it.
+- **Menu status.** `AppModel.refresh` builds the watcher status line and today's numbers; the
+  watcher calls `onChange` on escalation steps, when a break ends, and once a minute.
 - **Personality** (pet.json): restfulness, zoomies, roaming, sleepiness, curiosity, affection
   (walks to the cursor, gains more from petting), bounce (trot), drama (bark size).
 - **Focus and greeting.** `AppModel` runs `FocusTimer`; dogs get `.nap` (lie, then sleep until
@@ -236,5 +246,6 @@ about 0.07 ms of CPU per frame (RealityKit: 0.55 ms), and three dogs cost about 
 - Corgi legs are not really shorter (whole-body stretch). Needs a mesh edit in Blender.
 - A held dog cannot be carried to another display.
 - Treats and balls are plain colored balls; nothing is carried.
-- Blocked apps are typed as bundle ids; an app picker would be nicer.
+- Settings lists are plain text, one entry per line (plus a menu to add a running app).
+- Opening the Settings window adds memory while it is open (not measured against the budget).
 - Idle with three dogs is 1.7% of the 2% budget. If it grows, drop idle to 12 fps.
