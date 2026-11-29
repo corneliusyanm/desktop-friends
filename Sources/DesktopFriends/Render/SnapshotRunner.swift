@@ -34,12 +34,13 @@ enum SnapshotRunner {
             // Several pets side by side (pets.png side on, pets-3q.png turned to the viewer).
             let renderer = try StripRenderer(device: device)
             let list = ids.split(separator: ",").map(String.init)
-            let width = CGFloat(Float(list.count) * 0.8 * renderer.pointsPerMeter) + 40
+            let spacing = Float(DebugOptions.env["DF_SNAPSHOT_SPACING"] ?? "") ?? 0.8
+            let width = CGFloat(Float(list.count) * max(spacing, 0.8) * renderer.pointsPerMeter) + 40
             renderer.resize(to: CGSize(width: width, height: 200))
             var players: [PosePlayer] = []
             for (i, id) in list.enumerated() {
                 let pet = try Pet.load(id: id, resources: resources, device: device)
-                pet.position.x = (Float(i) - Float(list.count - 1) / 2) * 0.8
+                pet.position.x = (Float(i) - Float(list.count - 1) / 2) * spacing
                 let player = PosePlayer(pet: pet)
                 player.play(state: DebugOptions.env["DF_SNAPSHOT_STATE"] ?? "idle", fade: 0)
                 renderer.pets.append(pet)

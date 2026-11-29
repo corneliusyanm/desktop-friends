@@ -36,7 +36,8 @@ enum Shaders {
                                 constant FrameUniforms &frame [[buffer(1)]],
                                 constant float4x4 &model [[buffer(2)]],
                                 constant float4x4 *palette [[buffer(3)]],
-                                constant float4 *colors [[buffer(4)]]) {
+                                constant float4 *colors [[buffer(4)]],
+                                constant float2 &depthSlice [[buffer(5)]]) {
         float4x4 skin = palette[in.joints.x] * in.weights.x
                       + palette[in.joints.y] * in.weights.y
                       + palette[in.joints.z] * in.weights.z
@@ -44,6 +45,9 @@ enum Shaders {
         float4 world = model * (skin * float4(in.position, 1.0));
         VertexOut out;
         out.position = frame.viewProjection * world;
+        // Each pet gets its own slice of the depth range (orthographic, so w is 1). Pets never
+        // cut through each other: one is always fully in front.
+        out.position.z = out.position.z * depthSlice.x + depthSlice.y;
         out.normal = (model * (skin * float4(in.normal, 0.0))).xyz;
         out.color = colors[min(uint(in.material), 15u)].rgb;
         return out;

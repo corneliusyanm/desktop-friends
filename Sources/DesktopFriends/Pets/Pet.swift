@@ -81,6 +81,8 @@ final class Pet {
     var position: SIMD3<Float> = .zero
     /// 0 faces right (+x), -pi faces left, -pi/2 faces the viewer.
     var yaw: Float = 0
+    /// Lower is drawn in front when pets overlap. Random per pet, so the stacking is stable.
+    var drawOrder = Float.random(in: 0..<1)
     /// Linear RGB per material number (model defaults, recolored by pet.json).
     let materialColors: [SIMD4<Float>]
     /// Blob shadow: center offset and half size in pet space (meters, y ignored).

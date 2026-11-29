@@ -231,6 +231,8 @@ final class Strip: NSObject {
         let world = renderer.worldPoint(forView: point, depth: 0)
         let grab = SIMD2(world.x - dog.behavior.x, world.y - dog.behavior.height)
         dog.handle(.dragStarted, context: context)
+        // The dog you pick up comes to the front and stays there.
+        dog.pet.drawOrder = (dogs.map(\.pet.drawOrder).min() ?? 0) - 1
         setExpanded(true)
         gesture = .dragging(dog, grab: grab)
         debugLog("\(dog.pet.definition.id) picked up")

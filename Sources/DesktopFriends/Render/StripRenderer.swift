@@ -324,8 +324,12 @@ final class StripRenderer {
             specular: SIMD4(0.06, 28, 0, 0))
         encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
         encoder.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
-        for pet in pets {
+        // Front to back by draw order; each pet owns one slice of the depth range.
+        let ordered = pets.sorted { $0.drawOrder < $1.drawOrder }
+        for (slot, pet) in ordered.enumerated() {
             var model = pet.modelMatrix
+            var slice = SIMD2<Float>(1 / Float(ordered.count), Float(slot) / Float(ordered.count))
+            encoder.setVertexBytes(&slice, length: MemoryLayout<SIMD2<Float>>.stride, index: 5)
             encoder.setVertexBuffer(pet.asset.vertexBuffer, offset: 0, index: 0)
             encoder.setVertexBytes(&model, length: MemoryLayout<simd_float4x4>.stride, index: 2)
             pet.palette.withUnsafeBytes { raw in
