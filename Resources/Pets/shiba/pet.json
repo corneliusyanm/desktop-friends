@@ -1,0 +1,26 @@
+{
+  "id": "shiba",
+  "displayName": "Shiba",
+  "model": "quaternius-shiba",
+  "scale": 0.135,
+  "yawToFaceRightDegrees": 90,
+  "clips": {
+    "idle": "Idle",
+    "lookAround": "Idle_2",
+    "sniff": "Idle_2_HeadLow",
+    "walk": "Walk",
+    "run": "Gallop",
+    "jump": "Jump_ToIdle",
+    "eat": "Eating"
+  },
+  "bones": {
+    "head": "Head",
+    "tail": ["Tail1", "Tail2", "Tail3"],
+    "tailWagAxis": [0, 1, 0]
+  },
+  "colors": {
+    "Main": "#2B2421",
+    "Main_Light": "#E6CFA6"
+  },
+  "walkSpeed": 0.28
+}

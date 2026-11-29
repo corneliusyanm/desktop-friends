@@ -1,0 +1,143 @@
+{
+  "source": "ShibaInu.glb",
+  "fps": 24.0,
+  "timelineDuration": 22.08333,
+  "triangles": 1950,
+  "meshDimensionsBlender": [
+    1.071,
+    3.0956,
+    3.9484
+  ],
+  "smooth": false,
+  "subdivide": 0,
+  "materials": [
+    "Main",
+    "Main_Light",
+    "Black",
+    "Eyes_White",
+    "Eyes_Pupil",
+    "Eyes_Black"
+  ],
+  "joints": [
+    "Body",
+    "Back",
+    "Torso",
+    "Torso2",
+    "Torso3",
+    "Neck1",
+    "Neck2",
+    "Neck3",
+    "Head",
+    "Ear1.L",
+    "Ear2.L",
+    "Ear3.L",
+    "Ear4.L",
+    "Ear1.R",
+    "Ear2.R",
+    "Ear3.R",
+    "Ear4.R",
+    "FrontShoulder.L",
+    "FrontUpperLeg.L",
+    "FrontLowerLeg.L",
+    "FrontShoulder.R",
+    "FrontUpperLeg.R",
+    "FrontLowerLeg.R",
+    "BackShoulder.L",
+    "BackLeg.L",
+    "BackUpperLeg.L",
+    "BackLowerLeg.L",
+    "BackShoulder.R",
+    "BackLeg.R",
+    "BackUpperLeg.R",
+    "BackLowerLeg.R",
+    "Tail1",
+    "Tail2",
+    "Tail3",
+    "PoleTargetBack.L",
+    "PoleTarget.L",
+    "PoleTargetBack.R",
+    "PoleTarget.R",
+    "IKBackLeg.L",
+    "FFB.L",
+    "IKFrontLeg.L",
+    "FF.L",
+    "IKBackLeg.R",
+    "FFB.R",
+    "IKFrontLeg.R",
+    "FF.R"
+  ],
+  "clips": [
+    {
+      "name": "Attack",
+      "start": 0.0,
+      "end": 1.33333,
+      "frames": 33
+    },
+    {
+      "name": "Death",
+      "start": 1.45833,
+      "end": 2.5,
+      "frames": 26
+    },
+    {
+      "name": "Eating",
+      "start": 2.625,
+      "end": 5.125,
+      "frames": 61
+    },
+    {
+      "name": "Gallop",
+      "start": 5.25,
+      "end": 5.79167,
+      "frames": 14
+    },
+    {
+      "name": "Gallop_Jump",
+      "start": 5.91667,
+      "end": 6.83333,
+      "frames": 23
+    },
+    {
+      "name": "Idle",
+      "start": 6.95833,
+      "end": 10.29167,
+      "frames": 81
+    },
+    {
+      "name": "Idle_2",
+      "start": 10.41667,
+      "end": 13.75,
+      "frames": 81
+    },
+    {
+      "name": "Idle_2_HeadLow",
+      "start": 13.875,
+      "end": 17.875,
+      "frames": 97
+    },
+    {
+      "name": "Idle_HitReact_Left",
+      "start": 18.0,
+      "end": 18.66667,
+      "frames": 17
+    },
+    {
+      "name": "Idle_HitReact_Right",
+      "start": 18.79167,
+      "end": 19.45833,
+      "frames": 17
+    },
+    {
+      "name": "Jump_ToIdle",
+      "start": 19.58333,
+      "end": 20.91667,
+      "frames": 33
+    },
+    {
+      "name": "Walk",
+      "start": 21.04167,
+      "end": 22.08333,
+      "frames": 26
+    }
+  ]
+}
