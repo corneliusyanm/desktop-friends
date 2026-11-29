@@ -4,8 +4,11 @@ BIN := $(APP)/Contents/MacOS/DesktopFriends
 
 .PHONY: run app release measure-build measure test assets clean
 
-# Build a debug app bundle and launch it.
+# Build a debug app bundle and launch it. Quits a copy that is already running first,
+# otherwise `open` would just bring the old build to the front.
 run: app
+	-@pkill -x DesktopFriends 2>/dev/null; true
+	@sleep 0.5
 	open $(APP)
 
 app:

@@ -24,6 +24,8 @@ final class Strip: NSObject {
     private var expanded = false
     private var gesture: Gesture?
     private var hoveredDog: DogController?
+    /// The cursor's x in meters while it is low on this screen.
+    private var cursorX: Float?
 
     /// What the mouse is doing to a dog since the button went down.
     private enum Gesture {
@@ -135,6 +137,10 @@ final class Strip: NSObject {
         guard isVisible else { return }
         let local = CGPoint(x: mouse.x - panel.frame.minX, y: mouse.y - panel.frame.minY)
         let context = self.context
+        // The cursor is "down here" when it is on this screen and low: affectionate dogs may
+        // walk over from anywhere on the strip.
+        let low = local.x >= 0 && local.x <= panel.frame.width && local.y > -40 && local.y < normalFrame.height + 260
+        cursorX = low ? renderer.worldPoint(forView: local, depth: 0).x : nil
         var overDog = false
         var hovered: DogController?
         for dog in dogs {
@@ -266,7 +272,7 @@ final class Strip: NSObject {
         for dog in dogs {
             var own = context
             own.others = dogs.filter { $0 !== dog }.map(\.behavior.x)
-            own.cursorX = dog.cursorIsNear ? dog.cursorWorld?.x : nil
+            own.cursorX = cursorX
             own.resting = dogs.filter { $0 !== dog && ($0.state == .lie || $0.state == .sleep) }.map(\.behavior.x)
             dog.update(dt: dt, context: own)
         }

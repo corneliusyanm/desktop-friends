@@ -23,7 +23,7 @@ Command Line Tools only (no Xcode): Swift 6.4, macOS 27 SDK. Blender 5.3 for ass
 
 | Command | What it does |
 |---|---|
-| `make run` | Debug build, wraps it into `build/DesktopFriends.app`, ad-hoc signs it, opens it |
+| `make run` | Debug build, wraps it into `build/DesktopFriends.app`, signs it, quits a running copy, opens it |
 | `make release` | Optimized build for daily use (ignores all `DF_*` switches) |
 | `make test` | Unit tests (Swift Testing) |
 | `make measure` | Optimized build, then CPU and memory per behavior (dog shows on screen) |

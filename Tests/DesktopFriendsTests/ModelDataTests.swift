@@ -65,6 +65,21 @@ struct ModelDataTests {
         #expect(held == Array(model.frame(lastFrame)))
     }
 
+    @Test func hitShapeCoversTheBodyWithSaneSizes() throws {
+        let model = try ModelData.load(from: Self.modelFolder)
+        let height = model.index.bounds.max[1] - model.index.bounds.min[1]
+        #expect(model.hitCapsules.count >= 20)
+        for capsule in model.hitCapsules {
+            #expect(capsule.radius > 0)
+            #expect(capsule.radius < height * 0.3, "\(model.index.joints[capsule.joint]) capsule is too fat")
+        }
+        // Head, torso, tail and a paw all have a capsule.
+        for name in ["Head", "Torso2", "Tail3", "FF.L"] {
+            let joint = try #require(model.index.joint(named: name))
+            #expect(model.hitCapsules.contains { $0.joint == joint }, "no capsule for \(name)")
+        }
+    }
+
     @Test func mixHalfwayIsBetweenBothPoses() {
         let a = JointPose(translation: [0, 0, 0], rotation: simd_quatf(angle: 0, axis: [0, 1, 0]), scale: .one)
         let b = JointPose(translation: [2, 0, 0], rotation: simd_quatf(angle: .pi / 2, axis: [0, 1, 0]), scale: [3, 3, 3])
