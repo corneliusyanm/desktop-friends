@@ -58,6 +58,8 @@ struct Rig {
     let ears: [Int]
     /// Always-on joint turns for the breed's shape.
     let shape: [Turn]
+    /// Always-on joint size factors for the breed's shape.
+    let sizes: [(joint: Int, factor: Float)]
     let tailWagAxis: SIMD3<Float>
     let recipes: [String: Recipe]
     /// Lowest paw joint height at rest, in model units. Grounding puts paws back here.
@@ -189,6 +191,9 @@ final class Pet {
                 return Rig.Turn(joint: j, axis: simd_normalize(SIMD3(turn.axis[0], turn.axis[1], turn.axis[2])),
                                 radians: turn.degrees * .pi / 180)
             }.sorted { $0.joint < $1.joint },
+            sizes: (definition.sizes ?? [:]).compactMap { name, factor in
+                index.joint(named: name).map { (joint: $0, factor: factor) }
+            },
             tailWagAxis: axis.count == 3 ? simd_normalize(SIMD3(axis[0], axis[1], axis[2])) : [0, 1, 0],
             recipes: recipes,
             restFootHeight: restFootHeight,
@@ -210,6 +215,9 @@ final class Pet {
     func applyShape(to pose: inout [JointPose]) {
         for turn in rig.shape {
             rotate(joint: turn.joint, in: &pose, by: turn.radians, aroundPetAxis: turn.axis)
+        }
+        for size in rig.sizes {
+            pose[size.joint].scale *= size.factor
         }
     }
 

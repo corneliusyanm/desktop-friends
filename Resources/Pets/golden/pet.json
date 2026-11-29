@@ -742,6 +742,33 @@
         0
       ],
       "degrees": 105
+    },
+    {
+      "joint": "Tail1",
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "degrees": -55
+    },
+    {
+      "joint": "Tail2",
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "degrees": -45
+    },
+    {
+      "joint": "Tail3",
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "degrees": -40
     }
   ]
 }

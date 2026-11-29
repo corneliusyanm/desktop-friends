@@ -30,6 +30,8 @@ struct PetDefinition: Decodable, Equatable, Sendable {
     var stretch: [Float]?
     /// Joint turns that are always on, for breed shapes (floppy ears).
     var shape: [PoseRecipe.Turn]?
+    /// Joint name to size factor, always on (bigger ears, a small tail). Children scale along.
+    var sizes: [String: Float]?
     /// Sound files in `Resources/Sounds/` by event ("bark"). Optional; missing means silent.
     var sounds: [String: String]?
 
