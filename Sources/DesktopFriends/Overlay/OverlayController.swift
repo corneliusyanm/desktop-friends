@@ -285,7 +285,7 @@ final class OverlayController {
         let spot = Float.random(in: context.walkable.lowerBound * 0.5...context.walkable.upperBound * 0.5)
         if let dog = strip.dogs.min(by: { abs($0.behavior.x - spot) < abs($1.behavior.x - spot) }) {
             strip.renderer.dropProp(atX: spot, treat: true)
-            dog.handle(.greet(atX: spot - 0.12), context: context)
+            dog.handle(.treat(atX: spot), context: context)
         }
         strip.wake()
     }

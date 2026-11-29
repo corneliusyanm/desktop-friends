@@ -112,7 +112,7 @@ final class WatcherController {
         checkReturn()
 
         let bundleID = frontBundleID
-        if let bundleID, BrowserReader.isBrowser(bundleID), isWatchingNow || currentURL == nil {
+        if let bundleID, BrowserReader.isBrowser(bundleID), isWatchingNow || fakeDistraction, !snooze.isSnoozed(at: now) {
             // Read the tab every 2 seconds, and only while the browser is in front.
             if now.timeIntervalSince(lastRead) >= 2 {
                 lastRead = now
@@ -128,7 +128,8 @@ final class WatcherController {
                     setNeedsPermission(bundleID)
                 }
             }
-        } else if bundleID.map(BrowserReader.isBrowser) != true {
+        } else {
+            // Not a browser, outside work hours, or on a break: nothing is read or kept.
             currentURL = nil
         }
 

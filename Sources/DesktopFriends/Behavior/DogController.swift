@@ -85,7 +85,10 @@ final class DogController {
     private func show(dt: Double) {
         let look = behavior.look
         if look.animation != animation {
-            player.play(state: look.animation, fade: animation.isEmpty ? 0 : 0.3)
+            // Optional looks (play bow, eat) fall back to plain idle on pets that lack them.
+            if !player.play(state: look.animation, fade: animation.isEmpty ? 0 : 0.3) {
+                player.play(state: "idle", fade: 0.3)
+            }
             animation = look.animation
         }
 

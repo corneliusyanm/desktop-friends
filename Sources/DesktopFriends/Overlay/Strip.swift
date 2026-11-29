@@ -267,6 +267,7 @@ final class Strip: NSObject {
             var own = context
             own.others = dogs.filter { $0 !== dog }.map(\.behavior.x)
             own.cursorX = dog.cursorIsNear ? dog.cursorWorld?.x : nil
+            own.resting = dogs.filter { $0 !== dog && ($0.state == .lie || $0.state == .sleep) }.map(\.behavior.x)
             dog.update(dt: dt, context: own)
         }
         renderer.updateHearts(dt: dt)

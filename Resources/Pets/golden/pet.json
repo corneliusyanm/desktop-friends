@@ -57,6 +57,13 @@
     "falling": {
       "clip": "Idle",
       "pose": "dangle"
+    },
+    "eat": {
+      "clip": "Eating"
+    },
+    "playBow": {
+      "clip": "Idle",
+      "pose": "bow"
     }
   },
   "poses": {
@@ -564,6 +571,101 @@
             1
           ],
           "degrees": -45
+        }
+      ]
+    },
+    "bow": {
+      "blend": 0.35,
+      "turns": [
+        {
+          "joint": "Body",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -15
+        },
+        {
+          "joint": "Neck1",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 22
+        },
+        {
+          "joint": "Head",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 10
+        },
+        {
+          "joint": "FrontShoulder.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 72
+        },
+        {
+          "joint": "FrontShoulder.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 72
+        },
+        {
+          "joint": "FrontLowerLeg.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -6
+        },
+        {
+          "joint": "FrontLowerLeg.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": -6
+        },
+        {
+          "joint": "BackLeg.L",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 15
+        },
+        {
+          "joint": "BackLeg.R",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 15
+        },
+        {
+          "joint": "Tail1",
+          "axis": [
+            0,
+            0,
+            1
+          ],
+          "degrees": 18
         }
       ]
     }

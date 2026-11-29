@@ -28,6 +28,8 @@ enum DogEvent: Equatable, Sendable {
     case greet(atX: Float)
     /// Focus session: lie down and sleep until `.wake`.
     case nap
+    /// A treat landed at `atX`: run there and eat it.
+    case treat(atX: Float)
 }
 
 /// What the world looks like this moment, as far as one dog cares.
@@ -43,6 +45,8 @@ struct DogContext: Equatable, Sendable {
     var others: [Float] = []
     /// The cursor's x while it is near this strip.
     var cursorX: Float?
+    /// Where other dogs are lying or sleeping (good spots for a nap side by side).
+    var resting: [Float] = []
 }
 
 /// What the rest of the app should show for a dog, derived from its behavior.
@@ -110,6 +114,8 @@ struct DogBehavior {
     /// Face this way and sniff on arrival (visiting another dog).
     private var visitFacing: Bool?
     private var napping = false
+    private var eatOnArrival = false
+    private var eating = false
     private var rng: SeededRandom
 
     init(personality: PetDefinition.Personality, speeds: Speeds, x: Float = 0, seed: UInt64) {
@@ -187,6 +193,12 @@ struct DogBehavior {
             guard ![.dragged, .falling].contains(state), !alertActive else { break }
             napping = false
             walk(to: atX, then: .happy, running: true, context: context)
+        case .treat(let atX):
+            guard ![.dragged, .falling].contains(state), !alertActive else { break }
+            napping = false
+            // Stop just short, so the head ends up over the treat.
+            walk(to: atX + (x < atX ? -0.25 : 0.25), then: .happy, running: true, context: context)
+            eatOnArrival = true
         case .nap:
             napping = true
             if ![.dragged, .falling, .sleep, .lie].contains(state) { enter(.lie, length: 3, context: context) }
@@ -241,7 +253,13 @@ struct DogBehavior {
                 let before = state
                 let chosen = next(context: context)
                 // next() may have started a walk itself (visits); then there is nothing to enter.
-                if state == before { enter(chosen, context: context) }
+                if state != before { break }
+                // Sometimes walk over and lie down next to a dog that is already resting.
+                if chosen == .lie, !napping, let buddy = context.resting.first(where: { abs($0 - x) > 0.8 }), rng.chance(0.5) {
+                    walk(to: buddy + (x < buddy ? -0.62 : 0.62), then: .lie, running: false, context: context)
+                } else {
+                    enter(chosen, context: context)
+                }
             }
         }
         x = min(max(x, context.walkable.lowerBound - (context.exitLeft ? 5 : 0)),
@@ -288,6 +306,9 @@ struct DogBehavior {
             let posture = postureBeforeLook == .sit ? "sit" : postureBeforeLook == .lie ? "lie" : "idle"
             return DogLook(animation: posture, attention: .cursor, faceViewer: 0.6, wag: 0.5, framesPerSecond: fast)
         case .happy:
+            if eating {
+                return DogLook(animation: "eat", attention: .none, faceViewer: 0.2, wag: 0.9, framesPerSecond: fast)
+            }
             return DogLook(animation: "happy", attention: .viewer, faceViewer: 1, wag: 1, framesPerSecond: fast,
                            shake: landed && timeInState < 0.9)
         case .bark:
@@ -321,7 +342,9 @@ struct DogBehavior {
         if next != .wander, next != .run {
             arrival = nil
             visitFacing = nil
+            eatOnArrival = false
         }
+        eating = false
         landed = false
         if next != .lookAtCursor { cursorLeftAt = nil }
         state = next
@@ -404,10 +427,15 @@ struct DogBehavior {
             if !ahead { x = target }
             if let facing = visitFacing {
                 enter(.idle, context: context)
-                idleVariant = "sniff"
+                idleVariant = rng.chance(0.5) ? "sniff" : "playBow"
                 facingRight = facing
             } else if let then = arrival {
+                let eats = eatOnArrival
                 enter(then, context: context)
+                if eats {
+                    eating = true
+                    stateLength = 2.6
+                }
             } else {
                 enter(rng.chance(0.25 + personality.restfulness * 0.2) ? .sit : .idle, context: context)
             }
