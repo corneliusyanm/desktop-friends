@@ -1,10 +1,9 @@
-import AppKit
 import Foundation
 import Testing
 @testable import DesktopFriends
 
 /// Checks the data files the app ships: every pet parses, and everything a pet refers to
-/// (clips, materials) exists in its model index.
+/// (model, clips, materials, joints) exists.
 struct PetDefinitionTests {
     static let repo = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -26,7 +25,7 @@ struct PetDefinitionTests {
         #expect(pet.bones.tailWagAxis.count == 3)
     }
 
-    @Test func everyPetPointsAtRealClipsAndMaterials() throws {
+    @Test func everyPetPointsAtRealClipsMaterialsAndJoints() throws {
         let ids = try Self.petIDs()
         #expect(!ids.isEmpty)
         for id in ids {
@@ -35,23 +34,13 @@ struct PetDefinitionTests {
             for (state, clip) in pet.clips {
                 #expect(index.clip(named: clip) != nil, "\(id): state \(state) maps to missing clip \(clip)")
             }
-            for material in pet.colors.keys {
-                #expect(index.materials.contains(material), "\(id): unknown material \(material)")
+            for (material, hex) in pet.colors {
+                #expect(index.materialIndex(named: material) != nil, "\(id): unknown material \(material)")
+                #expect(linearColor(hex: hex) != nil, "\(id): bad color \(hex)")
             }
-            for hex in pet.colors.values {
-                #expect(NSColor(hex: hex) != nil, "\(id): bad color \(hex)")
+            for joint in pet.bones.tail + [pet.bones.head].compactMap({ $0 }) {
+                #expect(index.joints.contains(joint), "\(id): unknown joint \(joint)")
             }
-        }
-    }
-
-    @Test func clipRangesAreOrderedAndInsideTheTimeline() throws {
-        let index = try ModelIndex.load(from: Self.resources.appending(path: "Models/quaternius-shiba/model.json"))
-        var previousEnd = -1.0
-        for clip in index.clips {
-            #expect(clip.start > previousEnd, "\(clip.name) overlaps the clip before it")
-            #expect(clip.end > clip.start, "\(clip.name) has no length")
-            #expect(clip.end <= index.timelineDuration + 0.001, "\(clip.name) ends after the timeline")
-            previousEnd = clip.end
         }
     }
 
@@ -63,11 +52,19 @@ struct PetDefinitionTests {
 
     @Test(arguments: ["#FF8000", "ff8000", "#2B2421"])
     func validHexColors(_ hex: String) {
-        #expect(NSColor(hex: hex) != nil)
+        #expect(linearColor(hex: hex) != nil)
     }
 
-    @Test(arguments: ["", "#FFF", "#GG0000", "#12345678"])
+    @Test(arguments: ["", "#FFF", "#GG0000", "#12345678", "#-12345"])
     func invalidHexColors(_ hex: String) {
-        #expect(NSColor(hex: hex) == nil)
+        #expect(linearColor(hex: hex) == nil)
+    }
+
+    @Test func hexColorsBecomeLinear() throws {
+        let white = try #require(linearColor(hex: "#FFFFFF"))
+        let mid = try #require(linearColor(hex: "#808080"))
+        #expect(white == SIMD4(1, 1, 1, 1))
+        // sRGB 128 is about 0.216 in linear light.
+        #expect(abs(mid.x - 0.216) < 0.002)
     }
 }

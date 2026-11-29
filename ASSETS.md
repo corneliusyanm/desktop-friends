@@ -4,7 +4,7 @@ Only CC0 or CC BY assets. Every asset in the app is listed here and credited in 
 
 | Asset | Author | License | Source | Used for | Changes |
 |---|---|---|---|---|---|
-| Shiba Inu, from "Ultimate Animated Animal Pack" (July 2021) | Quaternius | CC0 1.0 | Pack page: https://quaternius.com/packs/ultimateanimatedanimals.html. File: https://poly.pizza/m/y4wdQpg767 | Base model and clips for every dog | Converted to USDZ with all clips on one timeline; recolored per breed at runtime |
+| Shiba Inu, from "Ultimate Animated Animal Pack" (July 2021) | Quaternius | CC0 1.0 | Pack page: https://quaternius.com/packs/ultimateanimatedanimals.html. File: https://poly.pizza/m/y4wdQpg767 | Base model and clips for every dog | Smoothed and subdivided once, converted to the app's model format with all clips on one timeline; recolored per breed at runtime |
 | Husky, same pack | Quaternius | CC0 1.0 | https://poly.pizza/m/wcWiuEqwzq | Not used yet (possible base for the golden) | None |
 
 ## Source files

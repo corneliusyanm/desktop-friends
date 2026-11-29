@@ -30,87 +30,99 @@ Command Line Tools only (no Xcode): Swift 6.4, macOS 27 SDK. Blender 5.3 for ass
 | `make assets` | Re-converts source models into `Resources/Models` with headless Blender |
 
 Run with logs: `DF_DEBUG=1 build/DesktopFriends.app/Contents/MacOS/DesktopFriends`.
-Developer switches (`DF_SPIKE_MODE`, `DF_SNAPSHOT`, ...) are listed in
-`Sources/DesktopFriends/Support/DebugOptions.swift`.
+Developer switches (`DF_SPIKE_MODE`, `DF_SNAPSHOT`, `DF_BENCH`, ...) are listed in
+`Sources/DesktopFriends/Support/DebugOptions.swift`. Off-screen checks that need no screen
+access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CPU and memory).
 
 ## Layout
 
 - `Sources/DesktopFriends/App`: SwiftUI entry point and menu bar.
 - `Overlay`: `OverlayPanel` (the NSPanel), `StripView` (CAMetalLayer), `Strip` (one per display:
   frame loop, frame rate, click-through), `OverlayController` (strips per screen, mouse polling).
-- `Render`: `StripRenderer` (RealityRenderer, camera, world to screen mapping), `Lighting`,
-  `SnapshotRunner` (off-screen test renders).
-- `Pets`: `PetDefinition` (pet.json and model.json), `PetModel` (load, recolor, skeleton),
-  `PoseTrack` (animation frames), `PosePlayer` (crossfades plus procedural layer),
-  `SpikeBrain` (M0 only; the state machine replaces it in M1).
+- `Render`: `StripRenderer` (Metal renderer, camera, world to screen mapping), `Shaders`
+  (Metal source, compiled at launch), `SnapshotRunner`, `Benchmark`.
+- `Pets`: `PetDefinition` (pet.json and model.json types), `ModelData` (reads model.bin),
+  `Pet` (one pet: pose, placement, recolor, procedural rotations; `ModelAsset` holds GPU
+  buffers), `JointPose` (pose math, skinning palette), `PoseTrack` (clip sampling),
+  `PosePlayer` (crossfades plus procedural layer), `SpikeBrain` (M0 only; M1 replaces it).
 - `Resources/Pets/<id>/pet.json`: one file per dog. `Resources/Models/<name>/`: converted
-  `model.usdz` plus `model.json` (clip index, material order, joints).
+  `model.json` (clip index, materials, joints) and `model.bin` (mesh, skin, animation frames).
 - `assets-src/`: original downloads. `tools/`: Blender conversion and GLB inspection.
   `scripts/`: app bundling and measurement.
 - `Tests/DesktopFriendsTests`: unit tests.
 
 ## Architecture notes
 
-- **Rendering.** RealityKit's `RealityRenderer` draws into our own transparent CAMetalLayer.
-  We run the frame loop (a CADisplayLink from the view), so we choose the frame rate:
-  walking 30 fps, idle 15 fps, resting 0 (paused; a timer or a click wakes it).
-  ARView and RealityView have no frame rate control.
+- **Rendering.** Our own small Metal renderer (`StripRenderer`), chosen in M0 after RealityKit
+  measured far over budget (numbers below). GPU skinning in the vertex shader, soft lighting
+  (wrapped key light, sky and ground fill, rim, a little sheen), 4x MSAA in memoryless targets
+  (no memory cost on Apple silicon), a blob shadow, transparent background. One draw call
+  per pet. Shaders are a Swift string compiled at launch (the Command Line Tools have no
+  offline Metal compiler).
+- **Frame loop.** A CADisplayLink from the view drives update and draw, so we choose the
+  frame rate: walking 30 fps, idle 15 fps, resting 0 (paused; a timer or a click wakes it).
 - **Camera.** Orthographic, so a dog looks the same anywhere on a 5120 px wide strip.
-  `OrthographicCameraComponent.scale` is half the visible height in meters (measured with a
-  0.5 m cube, `DF_SNAPSHOT_CUBE=1`). 230 points per meter, 12 degree tilt.
-  `StripRenderer.viewPoint(forWorld:)` maps world to strip points; it matched the rendered
-  pixels exactly in M0.
+  230 points per meter, 12 degree tilt, ground line 12 pt above the strip's bottom edge
+  (front paws dip about 10 pt when a dog turns to face you). `viewPoint(forWorld:)` maps
+  world to strip points.
 - **Overlay.** One borderless, non-activating NSPanel per display at status bar level,
   on all Spaces and next to fullscreen apps. It ignores mouse events except while
-  `NSEvent.mouseLocation` (polled 30 times a second near a strip, 4 otherwise) is over a pet.
-  No global event monitors.
-- **Clip strategy (M0 decision).** One USDZ per model with all clips end to end on one
-  timeline (`tools/convert_pet.py`). RealityKit loads it as one
-  `SampledAnimation<JointTransforms>`. We read the frames once, slice them by the time ranges in
-  `model.json`, crossfade ourselves, add the procedural layer, and write `jointTransforms`
-  every frame. RealityKit's animation player is not used. Reason: tail wag by mood, head
-  look-at, ear perk and dangling legs must edit joints after the clips, and owning the
-  sampling makes that simple and predictable. A missing clip can fall back to procedural poses.
+  `NSEvent.mouseLocation` (polled 30 times a second near a strip, 4 otherwise) is inside the
+  pet's hit area. No global event monitors. Hit area: projected skinning joints padded by
+  20 pt sideways and 10 pt up and down (covers every snapshot pose; M2 makes it tighter).
+- **Model files.** `tools/convert_pet.py` (headless Blender) writes `model.json` plus
+  `model.bin`: mesh in model space (meters, y up), 4 skin weights per vertex, inverse bind
+  matrices, rest pose, and every clip's frames as parent-relative joint transforms. Joints
+  are ordered parents first. Layout is documented at the top of the script.
+- **Clip strategy (M0 decision).** All clips sit end to end on one timeline with a clip
+  index of time ranges. `PoseTrack` samples a clip in whole frames, `PosePlayer` crossfades
+  two clips, adds the procedural layer, and `Pet.setPose` computes the skinning palette
+  (`global * inverseBind`). Nothing plays animations for us, so tail, head and ear control
+  sit cleanly on top, and a missing clip can fall back to procedural poses.
 - **Procedural rotations** are given in pet space (x forward, y up) and converted to each
-  joint's parent space (`PetModel.rotate`), so they work on any rig.
-- **Recolor** by material name. `model.json` lists material names in RealityKit's material
-  order (checked in M0 by triangle counts per mesh part).
+  joint's parent space (`Pet.rotate`), so they work on any rig.
+- **Recolor** by material name: `model.json` lists materials (with default colors) in the
+  order of the material number stored per vertex; `pet.json` overrides by name.
 - **Data driven.** A new model means new files under `Resources/Models` plus a `pet.json`.
-  No code changes. USD export renames joints like `Ear1.L` to `Ear1_L`; lookups handle that.
-- **Converter gotcha.** Clips only key some bones, so the converter resets the pose before
-  sampling each clip. Without that, legs kept the previous clip's pose.
+  No code changes.
+- **Converter gotchas.** Clips only key some bones, so the converter resets the pose before
+  sampling each clip (otherwise legs kept the previous clip's pose). The glTF importer adds
+  an "Icosphere" bone-shape mesh; it is turned off (`disable_bone_shape`).
+
+## Measurements (one dog, laptop screen, release build, `make measure`)
+
+| Case | RealityKit (M0 spike) | Own Metal renderer |
+|---|---|---|
+| Walking, 30 fps | 10.1% CPU, 501 MB | 2.0% CPU, 176 MB |
+| Walking, 60 fps | 15.8%, 506 MB | 4.1%, 181 MB |
+| Idle, 15 fps | 5.2%, 501 MB | 1.1%, 177 MB |
+| Resting, drawing paused | 0.1%, 223 MB | 0.0%, 34 MB |
+
+Memory note: on this Mac the first Metal command a process sends (even a plain clear, no
+drawing) raises its footprint from about 4 MB to 148 MB. That is GPU driver memory, the same
+for any app that draws with the GPU, and it is freed after a while with no GPU work (hence
+34 MB when resting). Our renderer adds about 25 MB on top. Off screen the Metal renderer needs
+about 0.07 ms of CPU per frame (RealityKit: 0.55 ms), and three dogs cost about the same as one.
 
 ## Decisions log
 
-- M0: Deployment target macOS 15 (first release with RealityRenderer and the orthographic
-  camera). This Mac runs macOS 27.2.
+- M0: Deployment target macOS 15. This Mac runs macOS 27.2.
 - M0: SwiftPM plus Makefile instead of XcodeGen and xcodebuild, because Xcode is not installed
   (owner picked this). `make test` passes the Swift Testing plugin path the CLT needs.
 - M0: Base model is the Quaternius Shiba Inu (CC0). Backup: "Shiba Inu Doggy" by aaadragon
   (CC BY). Breeds are recolors of one base, with leg tweaks for the corgi in M4.
 - M0: Source files came from Poly Pizza (Quaternius' own uploads) because the Google Drive
   link was over its download quota.
+- M0: Own Metal renderer instead of RealityKit (owner picked 4A): RealityKit could not get under
+  the memory budget. Model files are our own binary format instead of USDZ.
+- M0: Look is "smooth and round" (owner picked 5C): smooth shading plus one subdivision level,
+  11,700 triangles per dog.
 - Bundle ID `local.desktopfriends.DesktopFriends`, ad-hoc signing. Ad-hoc signatures change on
   every build, so macOS may ask for Automation permission again after rebuilds (M3).
 
-## M0 measurements (one dog, laptop screen, RealityKit, release build)
-
-| Case | CPU | Memory |
-|---|---|---|
-| Walking, 30 fps | 10.1% | 501 MB |
-| Walking, 60 fps | 15.8% | 506 MB |
-| Idle, 15 fps | 5.2% | 501 MB |
-| Resting, drawing paused | 0.1% | 223 MB |
-| Walking, RealityKit drawing off (`DF_RENDER_MODE=clear`) | 1.9% | 229 MB |
-
-Memory steps (`DF_BENCH=1 DF_BENCH_ONLY=<n>`): app alone 15 MB, RealityRenderer init +150 MB,
-model +32 MB, first frame +170 to +300 MB (smallest 260 x 200 px test: 367 MB total).
-Off screen RealityKit needs only about 0.55 ms CPU per frame; on screen it costs about 9% more.
-MSAA, tone mapping and image lighting off: no real change. Verdict: RealityKit cannot meet
-the 200 MB budget. Open decision (status page item 4): own Metal renderer vs RealityKit.
-
 ## Known rough edges
 
-- Hit testing uses the pet's bind pose bounds. Good enough for M0; M2 makes it tighter.
-- Only the first screen gets a dog. Multiple displays and Dock handling come in M1.
+- Hit area is a padded rectangle around the joints. M2 makes it tighter.
+- Walk speed is not matched to the stride yet, so paws may slide a little.
+- Only the first screen gets a dog. Multiple displays and the Dock edge option come in M1.
 - The About window with credits comes with Settings.

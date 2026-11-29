@@ -1,0 +1,99 @@
+/// Metal shaders, compiled at launch with `makeLibrary(source:)` (the Command Line Tools have
+/// no offline Metal compiler). Struct layouts must match `FrameUniforms` and `ShadowUniforms`
+/// in StripRenderer.swift, and the vertex layout written by tools/convert_pet.py.
+enum Shaders {
+    static let source = """
+    #include <metal_stdlib>
+    using namespace metal;
+
+    struct FrameUniforms {
+        float4x4 viewProjection;
+        float4 lightDirection;   // toward the key light
+        float4 keyColor;
+        float4 skyColor;
+        float4 groundColor;
+        float4 rim;              // rgb, w = falloff power
+        float4 cameraForward;
+        float4 specular;         // x = strength, y = power
+    };
+
+    struct VertexIn {
+        float3 position [[attribute(0)]];
+        float3 normal   [[attribute(1)]];
+        float4 weights  [[attribute(2)]];
+        ushort4 joints  [[attribute(3)]];
+        ushort material [[attribute(4)]];
+    };
+
+    struct VertexOut {
+        float4 position [[position]];
+        float3 normal;
+        float3 color;
+    };
+
+    // GPU skinning: blend up to four joint matrices per vertex.
+    vertex VertexOut pet_vertex(VertexIn in [[stage_in]],
+                                constant FrameUniforms &frame [[buffer(1)]],
+                                constant float4x4 &model [[buffer(2)]],
+                                constant float4x4 *palette [[buffer(3)]],
+                                constant float4 *colors [[buffer(4)]]) {
+        float4x4 skin = palette[in.joints.x] * in.weights.x
+                      + palette[in.joints.y] * in.weights.y
+                      + palette[in.joints.z] * in.weights.z
+                      + palette[in.joints.w] * in.weights.w;
+        float4 world = model * (skin * float4(in.position, 1.0));
+        VertexOut out;
+        out.position = frame.viewProjection * world;
+        out.normal = (model * (skin * float4(in.normal, 0.0))).xyz;
+        out.color = colors[min(uint(in.material), 15u)].rgb;
+        return out;
+    }
+
+    // Soft toy look: wrapped key light, sky and ground fill, a little rim and sheen.
+    fragment float4 pet_fragment(VertexOut in [[stage_in]],
+                                 constant FrameUniforms &frame [[buffer(1)]]) {
+        float3 n = normalize(in.normal);
+        float3 l = normalize(frame.lightDirection.xyz);
+        float3 v = -normalize(frame.cameraForward.xyz);
+        float wrap = saturate(dot(n, l) * 0.5 + 0.5);
+        float diffuse = wrap * wrap;
+        float3 ambient = mix(frame.groundColor.rgb, frame.skyColor.rgb, saturate(n.y * 0.5 + 0.5));
+        float rim = pow(1.0 - saturate(dot(n, v)), frame.rim.w);
+        float3 h = normalize(l + v);
+        float sheen = pow(saturate(dot(n, h)), frame.specular.y) * frame.specular.x;
+        float3 color = in.color * (ambient + frame.keyColor.rgb * diffuse) + frame.rim.rgb * rim + sheen;
+        return float4(color, 1.0);
+    }
+
+    struct ShadowUniforms {
+        float4x4 viewProjection;
+        float4 center;   // xyz on the ground
+        float4 size;     // x = half length, y = half depth, z = opacity
+        float4 axis;     // x = cos(yaw), y = sin(yaw)
+    };
+
+    struct ShadowOut {
+        float4 position [[position]];
+        float2 uv;
+    };
+
+    // Soft oval under the pet, drawn as a 4 vertex strip on the ground plane.
+    vertex ShadowOut shadow_vertex(uint vid [[vertex_id]],
+                                   constant ShadowUniforms &s [[buffer(0)]]) {
+        float2 corners[4] = { float2(-1, -1), float2(1, -1), float2(-1, 1), float2(1, 1) };
+        float2 c = corners[vid];
+        float2 local = float2(c.x * s.size.x, c.y * s.size.y);
+        float3 offset = float3(local.x * s.axis.x + local.y * s.axis.y, 0.0, -local.x * s.axis.y + local.y * s.axis.x);
+        ShadowOut out;
+        out.position = s.viewProjection * float4(s.center.xyz + offset, 1.0);
+        out.uv = c;
+        return out;
+    }
+
+    fragment float4 shadow_fragment(ShadowOut in [[stage_in]],
+                                    constant ShadowUniforms &s [[buffer(0)]]) {
+        float a = s.size.z * (1.0 - smoothstep(0.15, 1.0, length(in.uv)));
+        return float4(0.0, 0.0, 0.0, a);   // premultiplied
+    }
+    """
+}

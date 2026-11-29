@@ -1,62 +1,111 @@
 import AppKit
 import Metal
 import QuartzCore
-import RealityKit
+import simd
 
-/// Renders one strip's RealityKit scene with `RealityRenderer`.
+/// Draws one strip's pets with a small Metal renderer: GPU skinning, soft lighting, 4x MSAA in
+/// memoryless targets (no memory cost on Apple silicon), a blob shadow, and a transparent
+/// background. Replaced RealityKit in M0 (see CLAUDE.md for the measurements).
 ///
-/// We drive the frame loop ourselves, so we choose the frame rate and can stop drawing
-/// entirely when nothing moves. `ARView` and `RealityView` do not offer that control.
-///
-/// World layout: meters, y up, ground plane at y = 0, dogs walk along x near z = 0.
-/// The camera is orthographic, so a dog looks the same anywhere on a very wide strip.
+/// World layout: meters, y up, ground plane at y = 0, pets walk along x near z = 0.
+/// The camera is orthographic, so a pet looks the same anywhere on a very wide strip.
 @MainActor
 final class StripRenderer {
-    let device: MTLDevice
-    let renderer: RealityRenderer
-    /// Root for everything drawn in this strip.
-    let scene = Entity()
-    private let camera = Entity()
+    static let colorFormat: MTLPixelFormat = .bgra8Unorm_srgb
+    static let depthFormat: MTLPixelFormat = .depth32Float
+    static let sampleCount = 4
 
-    /// Screen points per world meter. Sets how big the dogs look.
+    let device: MTLDevice
+    var pets: [Pet] = []
+
+    /// Screen points per world meter. Sets how big the pets look.
     var pointsPerMeter: Float = 230 { didSet { updateCamera() } }
-    /// Points between the strip's bottom edge and the ground line where paws touch.
-    var groundOffset: Float = 6 { didSet { updateCamera() } }
-    /// Downward camera tilt in radians. A little tilt shows the dogs' backs and reads as 3D.
+    /// Points between the strip's bottom edge and the ground line where paws touch. Front paws
+    /// dip about 10 pt below the line when a pet turns to face you, so keep this margin
+    /// (M1 moves the panel down into the margin instead, so paws touch the Dock).
+    var groundOffset: Float = 12 { didSet { updateCamera() } }
+    /// Downward camera tilt in radians. A little tilt shows the pets' backs and reads as 3D.
     var pitch: Float = DebugOptions.pitchDegrees * .pi / 180 { didSet { updateCamera() } }
 
-    /// `OrthographicCameraComponent.scale` equals the visible height in meters times this.
-    /// Measured in M0 with a 0.5 m reference cube (`DF_SNAPSHOT_CUBE=1`): scale is the
-    /// half height, so the factor is 0.5.
-    static let orthoScaleFactor: Float = 0.5
-
     private(set) var viewSize: CGSize = .zero
+    private let queue: MTLCommandQueue
+    private let petPipeline: MTLRenderPipelineState
+    private let shadowPipeline: MTLRenderPipelineState
+    private let petDepth: MTLDepthStencilState
+    private let shadowDepth: MTLDepthStencilState
+    private var msaaColor: MTLTexture?
+    private var msaaDepth: MTLTexture?
+
+    private var cameraRight = SIMD3<Float>(1, 0, 0)
+    private var cameraUp = SIMD3<Float>(0, 1, 0)
+    private var cameraForward = SIMD3<Float>(0, 0, -1)
+    private var cameraPosition = SIMD3<Float>(0, 0, 10)
+    private var viewProjection = matrix_identity_float4x4
+
+    enum RenderError: Error {
+        case setup(String)
+    }
 
     init(device: MTLDevice) throws {
         self.device = device
-        renderer = try RealityRenderer()
-        renderer.cameraSettings.colorBackground = .color(CGColor(red: 0, green: 0, blue: 0, alpha: 0))
-        renderer.cameraSettings.antialiasing = .multisample4X
-        renderer.entities.append(scene)
+        guard let queue = device.makeCommandQueue() else { throw RenderError.setup("command queue") }
+        self.queue = queue
+        let library = try device.makeLibrary(source: Shaders.source, options: nil)
 
-        var ortho = OrthographicCameraComponent()
-        ortho.near = 0.01
-        ortho.far = 40
-        ortho.scaleDirection = .vertical
-        camera.components.set(ortho)
-        scene.addChild(camera)
-        renderer.activeCamera = camera
+        let vertices = MTLVertexDescriptor()
+        let attributes: [(MTLVertexFormat, Int)] = [(.float3, 0), (.float3, 12), (.float4, 24), (.ushort4, 40), (.ushort, 48)]
+        for (i, (format, offset)) in attributes.enumerated() {
+            vertices.attributes[i].format = format
+            vertices.attributes[i].offset = offset
+            vertices.attributes[i].bufferIndex = 0
+        }
+        vertices.layouts[0].stride = ModelData.vertexStride
 
-        Lighting.install(in: renderer, scene: scene)
+        let pet = MTLRenderPipelineDescriptor()
+        pet.label = "pet"
+        pet.vertexFunction = library.makeFunction(name: "pet_vertex")
+        pet.fragmentFunction = library.makeFunction(name: "pet_fragment")
+        pet.vertexDescriptor = vertices
+        pet.rasterSampleCount = Self.sampleCount
+        pet.colorAttachments[0].pixelFormat = Self.colorFormat
+        pet.depthAttachmentPixelFormat = Self.depthFormat
+        petPipeline = try device.makeRenderPipelineState(descriptor: pet)
+
+        let shadow = MTLRenderPipelineDescriptor()
+        shadow.label = "shadow"
+        shadow.vertexFunction = library.makeFunction(name: "shadow_vertex")
+        shadow.fragmentFunction = library.makeFunction(name: "shadow_fragment")
+        shadow.rasterSampleCount = Self.sampleCount
+        shadow.depthAttachmentPixelFormat = Self.depthFormat
+        let blend = shadow.colorAttachments[0]!
+        blend.pixelFormat = Self.colorFormat
+        blend.isBlendingEnabled = true
+        blend.sourceRGBBlendFactor = .one
+        blend.sourceAlphaBlendFactor = .one
+        blend.destinationRGBBlendFactor = .oneMinusSourceAlpha
+        blend.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        shadowPipeline = try device.makeRenderPipelineState(descriptor: shadow)
+
+        let depth = MTLDepthStencilDescriptor()
+        depth.depthCompareFunction = .less
+        depth.isDepthWriteEnabled = true
+        let noDepth = MTLDepthStencilDescriptor()
+        noDepth.depthCompareFunction = .always
+        noDepth.isDepthWriteEnabled = false
+        guard let petDepth = device.makeDepthStencilState(descriptor: depth),
+              let shadowDepth = device.makeDepthStencilState(descriptor: noDepth)
+        else { throw RenderError.setup("depth states") }
+        self.petDepth = petDepth
+        self.shadowDepth = shadowDepth
     }
 
-    /// Sets up a layer so RealityRenderer can draw into its drawables with transparency.
+    /// Sets up a layer for transparent drawing.
     static func configure(_ layer: CAMetalLayer, device: MTLDevice) {
         layer.device = device
-        layer.pixelFormat = .bgra8Unorm_srgb
+        layer.pixelFormat = colorFormat
         layer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
         layer.isOpaque = false
-        layer.framebufferOnly = false
+        layer.framebufferOnly = true
         layer.maximumDrawableCount = 3
     }
 
@@ -69,86 +118,150 @@ final class StripRenderer {
     var halfWidthMeters: Float { Float(viewSize.width) / 2 / pointsPerMeter }
 
     private func updateCamera() {
-        guard viewSize.height > 0 else { return }
-        let heightMeters = Float(viewSize.height) / pointsPerMeter
-        var ortho = camera.components[OrthographicCameraComponent.self] ?? OrthographicCameraComponent()
-        ortho.scale = heightMeters * Self.orthoScaleFactor
-        camera.components.set(ortho)
-
+        guard viewSize.width > 0, viewSize.height > 0 else { return }
+        let halfWidth = Float(viewSize.width) / 2 / pointsPerMeter
+        let halfHeight = Float(viewSize.height) / 2 / pointsPerMeter
         // Aim so the ground line (y = 0, z = 0) sits `groundOffset` points above the bottom edge.
-        // For an orthographic camera tilted down by `pitch`, a ground point at z = 0 lands
+        // With an orthographic camera tilted down by `pitch`, a ground point at z = 0 lands
         // targetY * cos(pitch) below the view center.
-        let targetY = (heightMeters / 2 - groundOffset / pointsPerMeter) / cos(pitch)
-        let target = SIMD3<Float>(0, targetY, 0)
-        let forward = SIMD3<Float>(0, -sin(pitch), -cos(pitch))
-        camera.look(at: target, from: target - forward * 10, relativeTo: nil)
+        let targetY = (halfHeight - groundOffset / pointsPerMeter) / cos(pitch)
+        cameraForward = SIMD3(0, -sin(pitch), -cos(pitch))
+        cameraUp = SIMD3(0, cos(pitch), -sin(pitch))
+        cameraRight = SIMD3(1, 0, 0)
+        cameraPosition = SIMD3(0, targetY, 0) - cameraForward * 10
+
+        let back = -cameraForward
+        let view = simd_float4x4(rows: [
+            SIMD4(cameraRight, -dot(cameraRight, cameraPosition)),
+            SIMD4(cameraUp, -dot(cameraUp, cameraPosition)),
+            SIMD4(back, -dot(back, cameraPosition)),
+            SIMD4(0, 0, 0, 1),
+        ])
+        let near: Float = 0.1, far: Float = 30
+        let projection = simd_float4x4(rows: [
+            SIMD4(1 / halfWidth, 0, 0, 0),
+            SIMD4(0, 1 / halfHeight, 0, 0),
+            SIMD4(0, 0, -1 / (far - near), -near / (far - near)),
+            SIMD4(0, 0, 0, 1),
+        ])
+        viewProjection = projection * view
     }
 
     // MARK: World and strip coordinates (strip points, origin at bottom-left)
 
     func viewPoint(forWorld point: SIMD3<Float>) -> CGPoint {
-        let m = camera.transformMatrix(relativeTo: nil)
-        let right = SIMD3<Float>(m.columns.0.x, m.columns.0.y, m.columns.0.z)
-        let up = SIMD3<Float>(m.columns.1.x, m.columns.1.y, m.columns.1.z)
-        let origin = SIMD3<Float>(m.columns.3.x, m.columns.3.y, m.columns.3.z)
-        let d = point - origin
+        let d = point - cameraPosition
         return CGPoint(
-            x: CGFloat(dot(d, right) * pointsPerMeter + Float(viewSize.width) / 2),
-            y: CGFloat(dot(d, up) * pointsPerMeter + Float(viewSize.height) / 2)
+            x: CGFloat(dot(d, cameraRight) * pointsPerMeter + Float(viewSize.width) / 2),
+            y: CGFloat(dot(d, cameraUp) * pointsPerMeter + Float(viewSize.height) / 2)
         )
     }
 
-    /// Strip rectangle that covers the entity's visible geometry (its projected bounding box).
-    func viewRect(of entity: Entity) -> CGRect? {
-        let b = entity.visualBounds(relativeTo: nil)
-        guard !b.isEmpty else { return nil }
-        var minX = CGFloat.infinity, minY = CGFloat.infinity
-        var maxX = -CGFloat.infinity, maxY = -CGFloat.infinity
-        for i in 0..<8 {
-            let corner = SIMD3<Float>(
-                i & 1 == 0 ? b.min.x : b.max.x,
-                i & 2 == 0 ? b.min.y : b.max.y,
-                i & 4 == 0 ? b.min.z : b.max.z
-            )
-            let p = viewPoint(forWorld: corner)
-            minX = min(minX, p.x); maxX = max(maxX, p.x)
-            minY = min(minY, p.y); maxY = max(maxY, p.y)
-        }
-        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+    /// Strip rectangle around the pet: its skinning joints, padded for the body around them.
+    /// The padding was checked against rendered pixels in M0 (the snout reaches about 17 pt
+    /// past the head joint). M2 replaces this with a tighter shape.
+    func viewRect(of pet: Pet) -> CGRect? {
+        let points = pet.skinningJointPositions().map(viewPoint(forWorld:))
+        guard let first = points.first else { return nil }
+        var rect = CGRect(origin: first, size: .zero)
+        for p in points.dropFirst() { rect = rect.union(CGRect(origin: p, size: .zero)) }
+        return rect.insetBy(dx: -20, dy: -10)
     }
 
     // MARK: Drawing
 
-    /// Plain Metal queue for the `DF_RENDER_MODE=clear` experiment.
-    private lazy var clearQueue = device.makeCommandQueue()
-
-    /// Advances RealityKit by `deltaTime` and draws into the layer's next drawable.
-    func render(into layer: CAMetalLayer, deltaTime: TimeInterval) {
+    /// Draws the pets as they are now into the layer's next drawable.
+    func render(into layer: CAMetalLayer) {
         guard layer.drawableSize.width >= 1, layer.drawableSize.height >= 1,
-              let drawable = layer.nextDrawable() else { return }
-        if DebugOptions.env["DF_RENDER_MODE"] == "clear" {
-            // Experiment: same layer, same frame loop, no RealityKit. Clears and presents.
-            let pass = MTLRenderPassDescriptor()
-            pass.colorAttachments[0].texture = drawable.texture
-            pass.colorAttachments[0].loadAction = .clear
-            pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-            pass.colorAttachments[0].storeAction = .store
-            guard let buffer = clearQueue?.makeCommandBuffer(),
-                  let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
-            encoder.endEncoding()
-            buffer.present(drawable)
-            buffer.commit()
-            return
+              let drawable = layer.nextDrawable(),
+              let buffer = queue.makeCommandBuffer()
+        else { return }
+        encode(into: drawable.texture, buffer: buffer)
+        buffer.present(drawable)
+        buffer.commit()
+    }
+
+    private func encode(into target: MTLTexture, buffer: MTLCommandBuffer) {
+        guard let (color, depth) = renderTargets(width: target.width, height: target.height) else { return }
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = color
+        pass.colorAttachments[0].resolveTexture = target
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        pass.colorAttachments[0].storeAction = .multisampleResolve
+        pass.depthAttachment.texture = depth
+        pass.depthAttachment.loadAction = .clear
+        pass.depthAttachment.clearDepth = 1
+        pass.depthAttachment.storeAction = .dontCare
+        guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
+
+        encoder.setRenderPipelineState(shadowPipeline)
+        encoder.setDepthStencilState(shadowDepth)
+        for pet in pets {
+            let center = pet.position * SIMD3(1, 0, 1)
+                + simd_quatf(angle: pet.yaw, axis: [0, 1, 0]).act(pet.shadowCenter)
+            // Fade the shadow a little while the pet is in the air.
+            let opacity = 0.28 * max(0.4, 1 - pet.position.y * 2.5)
+            var shadow = ShadowUniforms(
+                viewProjection: viewProjection,
+                center: SIMD4(center.x, 0.001, center.z, 0),
+                size: SIMD4(pet.shadowHalfSize.x, pet.shadowHalfSize.y, opacity, 0),
+                axis: SIMD4(cos(pet.yaw), sin(pet.yaw), 0, 0))
+            encoder.setVertexBytes(&shadow, length: MemoryLayout<ShadowUniforms>.stride, index: 0)
+            encoder.setFragmentBytes(&shadow, length: MemoryLayout<ShadowUniforms>.stride, index: 0)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         }
-        do {
-            let output = try RealityRenderer.CameraOutput(.singleProjection(colorTexture: drawable.texture))
-            let box = UncheckedSendable(drawable)
-            try renderer.updateAndRender(deltaTime: deltaTime, cameraOutput: output, onComplete: { _ in
-                box.value.present()
-            })
-        } catch {
-            debugLog("render failed: \(error)")
+
+        encoder.setRenderPipelineState(petPipeline)
+        encoder.setDepthStencilState(petDepth)
+        var frame = FrameUniforms(
+            viewProjection: viewProjection,
+            lightDirection: SIMD4(simd_normalize(SIMD3<Float>(-0.45, 0.85, 0.55)), 0),
+            keyColor: SIMD4(0.85, 0.82, 0.77, 0),
+            skyColor: SIMD4(0.42, 0.45, 0.52, 0),
+            groundColor: SIMD4(0.17, 0.15, 0.14, 0),
+            rim: SIMD4(0.16, 0.16, 0.18, 3),
+            cameraForward: SIMD4(cameraForward, 0),
+            specular: SIMD4(0.06, 28, 0, 0))
+        encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
+        encoder.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
+        for pet in pets {
+            var model = pet.modelMatrix
+            encoder.setVertexBuffer(pet.asset.vertexBuffer, offset: 0, index: 0)
+            encoder.setVertexBytes(&model, length: MemoryLayout<simd_float4x4>.stride, index: 2)
+            pet.palette.withUnsafeBytes { raw in
+                if let base = raw.baseAddress { encoder.setVertexBytes(base, length: raw.count, index: 3) }
+            }
+            pet.materialColors.withUnsafeBytes { raw in
+                if let base = raw.baseAddress { encoder.setVertexBytes(base, length: raw.count, index: 4) }
+            }
+            encoder.drawIndexedPrimitives(
+                type: .triangle, indexCount: pet.asset.indexCount, indexType: .uint32,
+                indexBuffer: pet.asset.indexBuffer, indexBufferOffset: 0)
         }
+        encoder.endEncoding()
+    }
+
+    /// 4x MSAA color and depth targets. Memoryless: they live only in tile memory on the GPU.
+    private func renderTargets(width: Int, height: Int) -> (MTLTexture, MTLTexture)? {
+        if let color = msaaColor, let depth = msaaDepth, color.width == width, color.height == height {
+            return (color, depth)
+        }
+        func target(_ format: MTLPixelFormat) -> MTLTexture? {
+            let d = MTLTextureDescriptor()
+            d.textureType = .type2DMultisample
+            d.sampleCount = Self.sampleCount
+            d.pixelFormat = format
+            d.width = width
+            d.height = height
+            d.usage = .renderTarget
+            d.storageMode = .memoryless
+            return device.makeTexture(descriptor: d)
+        }
+        msaaColor = target(Self.colorFormat)
+        msaaDepth = target(Self.depthFormat)
+        guard let color = msaaColor, let depth = msaaDepth else { return nil }
+        return (color, depth)
     }
 
     struct Snapshot {
@@ -159,25 +272,18 @@ final class StripRenderer {
         let height: Int
     }
 
-    /// Renders off screen (a few warm-up frames, then one more) and reads the pixels back.
-    func snapshot(pixelWidth: Int, pixelHeight: Int, frames: Int = 4) async throws -> Snapshot {
+    /// Renders off screen and reads the pixels back (tests and the snapshot tool).
+    func snapshot(pixelWidth: Int, pixelHeight: Int) throws -> Snapshot {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .bgra8Unorm_srgb, width: pixelWidth, height: pixelHeight, mipmapped: false)
-        descriptor.usage = [.renderTarget, .shaderRead, .shaderWrite]
+            pixelFormat: Self.colorFormat, width: pixelWidth, height: pixelHeight, mipmapped: false)
+        descriptor.usage = [.renderTarget, .shaderRead]
         descriptor.storageMode = .shared
-        guard let texture = device.makeTexture(descriptor: descriptor) else { throw RenderError.noTexture }
-        let output = try RealityRenderer.CameraOutput(.singleProjection(colorTexture: texture))
-        for _ in 0..<frames {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                do {
-                    try renderer.updateAndRender(deltaTime: 1.0 / 30, cameraOutput: output, onComplete: { _ in
-                        continuation.resume()
-                    })
-                } catch {
-                    continuation.resume(throwing: error)
-                }
-            }
-        }
+        guard let texture = device.makeTexture(descriptor: descriptor),
+              let buffer = queue.makeCommandBuffer()
+        else { throw RenderError.setup("snapshot texture") }
+        encode(into: texture, buffer: buffer)
+        buffer.commit()
+        buffer.waitUntilCompleted()
         var bytes = [UInt8](repeating: 0, count: pixelWidth * pixelHeight * 4)
         texture.getBytes(&bytes, bytesPerRow: pixelWidth * 4,
                          from: MTLRegionMake2D(0, 0, pixelWidth, pixelHeight), mipmapLevel: 0)
@@ -189,11 +295,42 @@ final class StripRenderer {
                 bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue
                     | CGBitmapInfo.byteOrder32Little.rawValue),
                 provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
-        else { throw RenderError.noImage }
+        else { throw RenderError.setup("snapshot image") }
         return Snapshot(image: image, bytes: bytes, width: pixelWidth, height: pixelHeight)
     }
 
-    enum RenderError: Error {
-        case noTexture, noImage
+    /// Waits until the GPU has finished all submitted work (benchmarks).
+    func finishGPUWork() {
+        let buffer = queue.makeCommandBuffer()
+        buffer?.commit()
+        buffer?.waitUntilCompleted()
     }
+
+    /// Encodes and submits one frame into an offscreen texture (benchmarks).
+    func renderOffscreen(into texture: MTLTexture, wait: Bool) {
+        guard let buffer = queue.makeCommandBuffer() else { return }
+        encode(into: texture, buffer: buffer)
+        buffer.commit()
+        if wait { buffer.waitUntilCompleted() }
+    }
+}
+
+/// Matches `FrameUniforms` in Shaders.swift.
+struct FrameUniforms {
+    var viewProjection: simd_float4x4
+    var lightDirection: SIMD4<Float>
+    var keyColor: SIMD4<Float>
+    var skyColor: SIMD4<Float>
+    var groundColor: SIMD4<Float>
+    var rim: SIMD4<Float>
+    var cameraForward: SIMD4<Float>
+    var specular: SIMD4<Float>
+}
+
+/// Matches `ShadowUniforms` in Shaders.swift.
+struct ShadowUniforms {
+    var viewProjection: simd_float4x4
+    var center: SIMD4<Float>
+    var size: SIMD4<Float>
+    var axis: SIMD4<Float>
 }

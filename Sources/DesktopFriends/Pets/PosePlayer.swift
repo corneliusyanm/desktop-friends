@@ -1,6 +1,7 @@
-import RealityKit
+import simd
 
-/// Plays clips with smooth crossfades, adds procedural motion on top, and writes the joints.
+/// Plays clips with smooth crossfades, adds procedural motion on top, and hands the pose to
+/// the pet for skinning.
 @MainActor
 final class PosePlayer {
     struct Layer {
@@ -10,13 +11,13 @@ final class PosePlayer {
         var speed: Double
     }
 
-    private let pet: PetModel
+    private let pet: Pet
     private var current: Layer?
     private var previous: Layer?
     private var fadeElapsed: Double = 0
     private var fadeDuration: Double = 0
-    private var pose: [Transform] = []
-    private var previousPose: [Transform] = []
+    private var pose: [JointPose] = []
+    private var previousPose: [JointPose] = []
 
     /// Tail wag: peak angle in radians and cycles per second. Mood will drive these in M1.
     var wagAmplitude: Float = 0.3
@@ -27,7 +28,7 @@ final class PosePlayer {
 
     private(set) var currentClipName: String?
 
-    init(pet: PetModel) {
+    init(pet: Pet) {
         self.pet = pet
     }
 
@@ -35,7 +36,7 @@ final class PosePlayer {
     /// Returns false when the pet has no clip for that state.
     @discardableResult
     func play(state: String, loop: Bool = true, fade: Double = 0.3, speed: Double = 1) -> Bool {
-        guard let name = pet.definition.clips[state], let clip = pet.index.clip(named: name) else {
+        guard let name = pet.definition.clips[state], let clip = pet.asset.data.index.clip(named: name) else {
             return false
         }
         if currentClipName == name {
@@ -67,7 +68,7 @@ final class PosePlayer {
         wagPhase = (wagPhase + Float(dt) * wagFrequency * 2 * .pi).truncatingRemainder(dividingBy: 2 * .pi)
     }
 
-    /// Samples the clips, blends, adds procedural motion and writes `jointTransforms`.
+    /// Samples the clips, blends, adds procedural motion and updates the pet's skinning.
     func apply() {
         guard let current else { return }
         pet.track.sample(current.clip, at: current.time, loop: current.loop, into: &pose)
@@ -76,14 +77,14 @@ final class PosePlayer {
             let w = Float(min(fadeElapsed / fadeDuration, 1))
             let s = w * w * (3 - 2 * w)
             for j in pose.indices {
-                pose[j] = PoseTrack.mix(previousPose[j], pose[j], s)
+                pose[j] = JointPose.mix(previousPose[j], pose[j], s)
             }
         }
         addTailWag(to: &pose)
-        pet.skinned.jointTransforms = pose
+        pet.setPose(pose)
     }
 
-    private func addTailWag(to pose: inout [Transform]) {
+    private func addTailWag(to pose: inout [JointPose]) {
         let angle = wagOverride ?? sin(wagPhase) * wagAmplitude
         guard angle != 0 else { return }
         for (k, j) in pet.tailJoints.enumerated() where j < pose.count {

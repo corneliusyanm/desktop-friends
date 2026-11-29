@@ -67,15 +67,13 @@ final class OverlayController {
     }
 
     private func loadPet() {
-        guard let resources = DebugOptions.resources else { return }
-        Task { @MainActor [weak self] in
-            do {
-                let pet = try await PetModel.load(id: DebugOptions.petID, resources: resources)
-                guard let self, let id = NSScreen.screens.first?.displayID, let strip = self.strips[id] else { return }
-                strip.attach(pet)
-            } catch {
-                debugLog("pet failed to load: \(error)")
-            }
+        guard let resources = DebugOptions.resources,
+              let id = NSScreen.screens.first?.displayID, let strip = strips[id]
+        else { return }
+        do {
+            strip.attach(try Pet.load(id: DebugOptions.petID, resources: resources, device: device))
+        } catch {
+            debugLog("pet failed to load: \(error)")
         }
     }
 

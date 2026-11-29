@@ -1,35 +1,19 @@
-import RealityKit
+import simd
 
-/// A model's whole animation timeline as joint poses at a fixed frame rate.
+/// Samples clips from a model's single animation timeline.
 ///
-/// Clip strategy (see CLAUDE.md): each model has one timeline with all clips end to end.
-/// We read its frames once, slice them by the clip index, blend them ourselves, and write
-/// `jointTransforms` every frame. RealityKit's own animation player is not used, which is
-/// what lets the procedural layer (tail, head, ears) sit cleanly on top of the clips.
+/// Clip strategy (see CLAUDE.md): each model has one timeline with all clips end to end and a
+/// clip index of time ranges. We sample and blend poses ourselves, add the procedural layer,
+/// and skin on the GPU. Nothing plays animations for us.
 struct PoseTrack {
-    let frameRate: Double
-    /// Timeline time of frame 0.
-    let startTime: Double
-    /// `frames[f][j]` is joint `j`'s local transform at frame `f`.
-    let frames: [[Transform]]
+    let model: ModelData
 
-    var jointCount: Int { frames.first?.count ?? 0 }
-
-    /// Reads the frames of the model's sampled joint animation, if it has one.
-    @MainActor
-    init?(model: ModelEntity) {
-        guard let sampled = model.availableAnimations
-            .compactMap({ $0.definition as? SampledAnimation<JointTransforms> })
-            .first,
-            !sampled.frames.isEmpty, sampled.frameInterval > 0
-        else { return nil }
-        frameRate = 1 / Double(sampled.frameInterval)
-        startTime = sampled.start
-        frames = sampled.frames.map { Array($0) }
-    }
+    var frameRate: Double { model.index.fps }
 
     /// Writes the pose of `clip` at `time` seconds into it, blending between frames.
-    func sample(_ clip: ModelIndex.Clip, at time: Double, loop: Bool, into pose: inout [Transform]) {
+    func sample(_ clip: ModelIndex.Clip, at time: Double, loop: Bool, into pose: inout [JointPose]) {
+        let joints = model.jointCount
+        if pose.count != joints { pose = model.restPose }
         let length = max(clip.duration, 0)
         var t = time
         if loop, length > 0 {
@@ -38,23 +22,16 @@ struct PoseTrack {
         } else {
             t = min(max(t, 0), length)
         }
-        let position = max(0, (clip.start + t - startTime) * frameRate)
-        let last = min(Int(((clip.end - startTime) * frameRate).rounded()), frames.count - 1)
-        let i0 = min(Int(position), last)
+        // Work in whole frames so rounding in the stored times never picks a neighbor clip.
+        let first = Int((clip.start * frameRate).rounded())
+        let last = min(first + max(clip.frames, 1) - 1, model.frameCount - 1)
+        let position = min(Double(first) + t * frameRate, Double(last))
+        let i0 = Int(position)
         let i1 = min(i0 + 1, last)
         let w = Float(position - Double(i0))
-        let a = frames[i0], b = frames[i1]
-        if pose.count != a.count { pose = a }
-        for j in 0..<a.count {
-            pose[j] = Self.mix(a[j], b[j], w)
+        let a = model.frame(i0), b = model.frame(i1)
+        for j in 0..<joints {
+            pose[j] = w == 0 ? a[a.startIndex + j] : JointPose.mix(a[a.startIndex + j], b[b.startIndex + j], w)
         }
-    }
-
-    static func mix(_ a: Transform, _ b: Transform, _ w: Float) -> Transform {
-        Transform(
-            scale: a.scale + (b.scale - a.scale) * w,
-            rotation: simd_slerp(a.rotation, b.rotation, w),
-            translation: a.translation + (b.translation - a.translation) * w
-        )
     }
 }

@@ -1,4 +1,4 @@
-import RealityKit
+import simd
 
 /// Tiny behavior loop for the M0 spike: walk to a spot, stand idle, sometimes rest
 /// (rest pauses rendering). The full state machine replaces this in M1.
@@ -10,7 +10,7 @@ final class SpikeBrain {
         case resting
     }
 
-    let pet: PetModel
+    let pet: Pet
     let player: PosePlayer
     /// Meters each side of the strip center the pet may walk to.
     var halfRange: Float = 1
@@ -26,7 +26,7 @@ final class SpikeBrain {
     private var hopVelocity: Float = 0
     private let mode = DebugOptions.spikeMode
 
-    init(pet: PetModel) {
+    init(pet: Pet) {
         self.pet = pet
         player = PosePlayer(pet: pet)
         switch mode {
@@ -74,8 +74,8 @@ final class SpikeBrain {
         // Turn through facing the camera (yaw -90 degrees), which looks friendlier.
         let targetYaw: Float = facingRight ? 0 : -.pi
         yaw += (targetYaw - yaw) * min(1, Float(dt) * 7)
-        pet.root.position = [x, hopHeight, 0]
-        pet.root.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0])
+        pet.position = [x, hopHeight, 0]
+        pet.yaw = yaw
 
         player.advance(dt)
         player.apply()

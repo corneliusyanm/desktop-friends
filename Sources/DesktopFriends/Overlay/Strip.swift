@@ -1,7 +1,6 @@
 import AppKit
 import Metal
 import QuartzCore
-import RealityKit
 
 /// One display's strip: the panel, its Metal view, the renderer, the frame loop and the pet on it.
 @MainActor
@@ -40,8 +39,8 @@ final class Strip: NSObject {
         panel.orderFrontRegardless()
     }
 
-    func attach(_ pet: PetModel) {
-        renderer.scene.addChild(pet.root)
+    func attach(_ pet: Pet) {
+        renderer.pets = [pet]
         let brain = SpikeBrain(pet: pet)
         brain.halfRange = walkableHalfWidth
         self.brain = brain
@@ -77,7 +76,7 @@ final class Strip: NSObject {
     /// Strip-local rectangle (points) the pet covers.
     var petRect: CGRect? {
         guard let brain else { return nil }
-        return renderer.viewRect(of: brain.pet.root)
+        return renderer.viewRect(of: brain.pet)
     }
 
     /// Lets clicks through everywhere except over the pet. Called by the mouse poller.
@@ -115,7 +114,7 @@ final class Strip: NSObject {
 
         let start = CACurrentMediaTime()
         brain?.update(dt)
-        renderer.render(into: view.metalLayer, deltaTime: dt)
+        renderer.render(into: view.metalLayer)
         stats.record(cpu: CACurrentMediaTime() - start, at: now)
         framesSinceWake += 1
 

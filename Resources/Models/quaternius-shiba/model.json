@@ -1,22 +1,52 @@
 {
+  "format": "desktop-friends-model",
+  "version": 1,
   "source": "ShibaInu.glb",
   "fps": 24.0,
-  "timelineDuration": 22.08333,
-  "triangles": 1950,
-  "meshDimensionsBlender": [
-    1.071,
-    3.0956,
-    3.9484
-  ],
-  "smooth": false,
-  "subdivide": 0,
+  "frameCount": 509,
+  "timelineDuration": 21.166667,
+  "vertexCount": 6296,
+  "indexCount": 35100,
+  "triangles": 11700,
+  "smooth": true,
+  "subdivide": 1,
+  "bounds": {
+    "min": [
+      -0.52127,
+      0.00614,
+      -1.47528
+    ],
+    "max": [
+      0.52127,
+      3.09335,
+      2.41798
+    ]
+  },
   "materials": [
-    "Main",
-    "Main_Light",
-    "Black",
-    "Eyes_White",
-    "Eyes_Pupil",
-    "Eyes_Black"
+    {
+      "name": "Main",
+      "color": "#8A6536"
+    },
+    {
+      "name": "Main_Light",
+      "color": "#93958D"
+    },
+    {
+      "name": "Black",
+      "color": "#292929"
+    },
+    {
+      "name": "Eyes_White",
+      "color": "#D9D9D9"
+    },
+    {
+      "name": "Eyes_Pupil",
+      "color": "#2C2012"
+    },
+    {
+      "name": "Eyes_Black",
+      "color": "#101010"
+    }
   ],
   "joints": [
     "Body",
@@ -66,77 +96,125 @@
     "IKFrontLeg.R",
     "FF.R"
   ],
+  "parents": [
+    -1,
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    7,
+    9,
+    10,
+    11,
+    7,
+    13,
+    14,
+    15,
+    3,
+    17,
+    18,
+    3,
+    20,
+    21,
+    1,
+    23,
+    24,
+    25,
+    1,
+    27,
+    28,
+    29,
+    1,
+    31,
+    32,
+    0,
+    0,
+    0,
+    0,
+    -1,
+    38,
+    -1,
+    40,
+    -1,
+    42,
+    -1,
+    44
+  ],
   "clips": [
     {
       "name": "Attack",
       "start": 0.0,
-      "end": 1.33333,
+      "end": 1.333333,
       "frames": 33
     },
     {
       "name": "Death",
-      "start": 1.45833,
-      "end": 2.5,
+      "start": 1.375,
+      "end": 2.416667,
       "frames": 26
     },
     {
       "name": "Eating",
-      "start": 2.625,
-      "end": 5.125,
+      "start": 2.458333,
+      "end": 4.958333,
       "frames": 61
     },
     {
       "name": "Gallop",
-      "start": 5.25,
-      "end": 5.79167,
+      "start": 5.0,
+      "end": 5.541667,
       "frames": 14
     },
     {
       "name": "Gallop_Jump",
-      "start": 5.91667,
-      "end": 6.83333,
+      "start": 5.583333,
+      "end": 6.5,
       "frames": 23
     },
     {
       "name": "Idle",
-      "start": 6.95833,
-      "end": 10.29167,
+      "start": 6.541667,
+      "end": 9.875,
       "frames": 81
     },
     {
       "name": "Idle_2",
-      "start": 10.41667,
-      "end": 13.75,
+      "start": 9.916667,
+      "end": 13.25,
       "frames": 81
     },
     {
       "name": "Idle_2_HeadLow",
-      "start": 13.875,
-      "end": 17.875,
+      "start": 13.291667,
+      "end": 17.291667,
       "frames": 97
     },
     {
       "name": "Idle_HitReact_Left",
-      "start": 18.0,
-      "end": 18.66667,
+      "start": 17.333333,
+      "end": 18.0,
       "frames": 17
     },
     {
       "name": "Idle_HitReact_Right",
-      "start": 18.79167,
-      "end": 19.45833,
+      "start": 18.041667,
+      "end": 18.708333,
       "frames": 17
     },
     {
       "name": "Jump_ToIdle",
-      "start": 19.58333,
-      "end": 20.91667,
+      "start": 18.75,
+      "end": 20.083333,
       "frames": 33
     },
     {
       "name": "Walk",
-      "start": 21.04167,
-      "end": 22.08333,
+      "start": 20.125,
+      "end": 21.166667,
       "frames": 26
     }
   ]
