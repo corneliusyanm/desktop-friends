@@ -36,14 +36,20 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
 
 ## Layout
 
-- `Sources/DesktopFriends/App`: SwiftUI entry point, menu bar, `AppModel`.
+- `Sources/DesktopFriends/App`: SwiftUI entry point and menu (`DesktopFriendsApp`), `AppModel`
+  (glue between overlay, watcher, focus timer, stats, settings), `SettingsView` (settings and
+  stats window).
 - `Behavior`: `DogBehavior` (the state machine as plain logic: no rendering, no wall clock,
   seeded random numbers) and `DogController` (turns behavior into animation, facing, head turn,
   tail wag and position).
 - `Overlay`: `OverlayPanel` (the NSPanel), `StripView` (CAMetalLayer), `Strip` (one per display:
   frame loop, frame rate, click-through, cursor), `OverlayController` (strips per screen, strip
   geometry, dogs moving between displays, mouse polling).
-- `Support`: `Settings` (JSON in Application Support), `DebugOptions`.
+- `Watcher`: `WatcherConfig` (lists, schedule, timings), `DistractionMatcher` (pure matching),
+  `EscalationEngine` (pure timing, plus `SnoozeState`), `BrowserReader` (AppleScript, the only
+  Apple Events use), `WatcherController` (frontmost app, 1 s tick, stats, return greeting).
+- `Stats`: `StatsStore` (per day JSON), `FocusTimer` (pure countdown).
+- `Support`: `Settings` (JSON in Application Support), `SoundPlayer`, `DebugOptions`.
 - `Render`: `StripRenderer` (Metal renderer, camera, world to screen mapping), `Shaders`
   (Metal source, compiled at launch), `SnapshotRunner`, `Benchmark`.
 - `Pets`: `PetDefinition` (pet.json and model.json types), `ModelData` (reads model.bin),
@@ -127,6 +133,53 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   sampling each clip (otherwise legs kept the previous clip's pose). The glTF importer adds
   an "Icosphere" bone-shape mesh; it is turned off (`disable_bone_shape`).
 
+## M2 to M5 notes
+
+- **Touch (Strip).** Mouse down on a dog starts a gesture: no movement is a click (sit and
+  look; double click barks), sideways movement is petting (coming back 10 pt from the farthest
+  point is one stroke: `.petted`, a heart, happiness up), pulling up 14 pt (or 40 pt while
+  petting) picks the dog up. While a dog is held or falling the panel grows to the top of the
+  screen (bottom edge fixed, so world positions do not move), then shrinks back.
+- **Cursor.** Open and closed hand are set both directly and from `cursorUpdate` (tracking area
+  with `.activeAlways`). Not confirmed on a real screen yet (status item 10a); macOS may ignore
+  cursor changes from an app that is not active.
+- **Hit shape.** `ModelData.hitCapsules`: per joint, a capsule fitted to the vertices that joint
+  moves most (axis from the joint toward their middle, 10th to 90th percentile length, 75th
+  percentile radius), stored in joint space so it follows the pose. `StripRenderer.hitTest`
+  projects them. Snapshot check prints coverage: at least 99.7% of the dog is clickable, about
+  30% of the empty space right around it also is.
+- **Hearts and props.** Camera-facing quads in one instanced draw; the heart is a distance
+  function in the fragment shader. Treats and balls reuse it (alpha above 1 marks a round prop).
+- **Procedural extras** in `PosePlayer`: shake (fast roll after landing), sway (while held),
+  bark head toss (`barkPulse`, scaled by `personality.drama`), ear perk (`bones.ears`), breed
+  `shape` turns (Golden ear fold). Breed `stretch` is applied in `Pet.modelMatrix` (Corgi).
+- **Watcher flow.** `WatcherController.tick` (1 Hz): frontmost bundle id from NSWorkspace
+  notifications; if it is a supported browser, the watcher is on (enabled, inside work hours,
+  not on a break) and 2 s have passed, read the tab with `BrowserReader`. Then
+  `DistractionMatcher.isBlocked` feeds `EscalationEngine.update`, whose events go to
+  `OverlayController.handle`: notice (nearest dog alert, ears up), stare (that dog walks to
+  x = 0 and sits staring), bark (all dogs, again every 6 s), close (optional: close tab, or hide
+  the app), relaxed (all happy). Error -1743 means Automation was refused; we wait 60 s before
+  asking that browser again and show a hint in the menu.
+- **Quiet mode** only silences `SoundPlayer`; dogs still react. Sounds: `sounds.bark` in
+  pet.json names a file in `Resources/Sounds/`; a missing file is silent.
+- **Other dogs.** `DogContext.others` and `.resting` carry the other dogs' positions. Walk
+  targets avoid them, a walking dog stops short of a dog ahead, standing or sitting dogs closer
+  than 0.55 m step apart, visits end in a sniff or play bow, and a dog about to lie down may
+  first walk next to a resting one.
+- **Personality** (pet.json): restfulness, zoomies, roaming, sleepiness, curiosity, affection
+  (walks to the cursor, gains more from petting), bounce (trot), drama (bark size).
+- **Focus and greeting.** `AppModel` runs `FocusTimer`; dogs get `.nap` (lie, then sleep until
+  `.wake`) and a `.greet` at the end. `WatcherController.checkReturn` uses
+  `CGEventSource.secondsSinceLastEventType` (no permission) and greets after 10 minutes away.
+- **Toolchain limit.** The Command Line Tools have no SwiftUI macro plugin, so `@State` does not
+  compile here. Views keep editable text in `TextBuffer` objects owned by `AppModel`.
+- **Test switches.** `DF_FAKE_DISTRACTION=1` plays the escalation with short timings (no stats,
+  nothing closed). `DF_SNAPSHOT_PETS=shiba,golden,corgi` and
+  `DF_SNAPSHOT_STATES=idle,sit+look,happy+hearts,dragged,playBow,eat` render check sheets.
+- **Signing.** `scripts/bundle.sh` signs with a keychain identity named "Desktop Friends Dev"
+  when it exists (so macOS keeps the Automation permission across rebuilds), else ad hoc.
+
 ## Measurements (one dog, laptop screen, release build, `make measure`)
 
 | Case | RealityKit (M0 spike) | Own Metal renderer |
@@ -136,7 +189,10 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
 | Idle, 15 fps | 5.2%, 501 MB | 1.1%, 177 MB |
 | Resting, drawing paused | 0.1%, 223 MB | 0.0%, 34 MB |
 
-M1, one dog per state (`make measure`): walking (30 fps) 2.4% CPU, idle and sitting (15 fps)
+Three dogs (M4, `make measure`): walking 3.0% CPU, idle 1.7%, sitting 1.8%, lying 1.5%,
+sleeping 1.0%, 179 MB. Budget: idle under 2%, walking under 8%, under 200 MB.
+
+M1, one dog per state: walking (30 fps) 2.4% CPU, idle and sitting (15 fps)
 1.5%, lying (10 fps) 1.0%, sleeping (6 fps) 0.8%, about 176 MB in every state.
 
 Memory note: on this Mac the first Metal command a process sends (even a plain clear, no
@@ -165,11 +221,20 @@ about 0.07 ms of CPU per frame (RealityKit: 0.55 ms), and three dogs cost about 
   them). The end of the "Death" clip (lying on its side) was the other sleep option; the
   procedural sleep (head down, legs folded) read better.
 
+- M3: blocked time and slips are counted only in work hours and never during a break. The
+  allowlist also wins over a blocked app. Barking repeats every 6 s past the bark step.
+- M4: Golden and Corgi reuse the Shiba model: colors, a `shape` recipe (ear fold) and a
+  `stretch` (long and low) instead of real mesh edits.
+- M5: settings, stats and watcher lists are JSON files in
+  `~/Library/Application Support/DesktopFriends/` (settings.json, stats.json).
+
 ## Known rough edges
 
-- Hit area is a padded rectangle around the joints. M2 makes it tighter.
-- Hover cursor, petting, dragging and hearts are M2; the behavior already handles their events.
-- Moving between displays is unit tested but not yet tried with a real second display.
-- Idle at 15 fps costs 1.5% for one dog; three dogs share one draw pass, so M4 should land
-  near 2%. If not, idle can drop to 12 fps.
-- The About window with credits comes with Settings.
+- No sound files yet (status item 8); barks are silent.
+- Untested on a real screen by the author: hand cursor, petting and dragging feel, a real
+  browser distraction, walking between displays (status item 10).
+- Corgi legs are not really shorter (whole-body stretch). Needs a mesh edit in Blender.
+- A held dog cannot be carried to another display.
+- Treats and balls are plain colored balls; nothing is carried.
+- Blocked apps are typed as bundle ids; an app picker would be nicer.
+- Idle with three dogs is 1.7% of the 2% budget. If it grows, drop idle to 12 fps.
