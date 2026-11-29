@@ -227,6 +227,16 @@ struct DogBehavior {
                 enter(postureBeforeLook == .idle ? .idle : postureBeforeLook, context: context)
             }
         case .idle, .sit, .lie, .sleep, .happy, .bark:
+            // Too close to another dog while standing or sitting: step aside. (A dog that is
+            // lying down stays put; the other one moves.)
+            if state == .idle || state == .sit, !watchingViewer,
+               let other = context.others.first(where: { abs($0 - x) < 0.55 }) {
+                let spot = min(max(x + (x >= other ? 0.7 : -0.7), context.walkable.lowerBound), context.walkable.upperBound)
+                if abs(spot - x) > 0.1, abs(spot - other) > abs(x - other) {
+                    walk(to: spot, then: .idle, running: false, context: context)
+                    break
+                }
+            }
             if timeInState >= stateLength {
                 let before = state
                 let chosen = next(context: context)
@@ -366,7 +376,7 @@ struct DogBehavior {
             }
             if let other = context.others.min(by: { abs($0 - x) < abs($1 - x) }), abs(other - x) > 0.7, rng.chance(0.12) {
                 let fromLeft = x < other
-                walk(to: other + (fromLeft ? -0.5 : 0.5), then: .idle, running: false, context: context)
+                walk(to: other + (fromLeft ? -0.62 : 0.62), then: .idle, running: false, context: context)
                 visitFacing = fromLeft
                 return state
             }
@@ -389,7 +399,7 @@ struct DogBehavior {
         let speed = state == .run ? speeds.run : speeds.walk
         let step = speed * Float(dt)
         // Do not walk into another dog: stop a little short of it.
-        let ahead = context.others.contains { ($0 - x) * (target > x ? 1 : -1) > 0 && abs($0 - x) < 0.4 }
+        let ahead = context.others.contains { ($0 - x) * (target > x ? 1 : -1) > 0 && abs($0 - x) < 0.5 }
         if abs(target - x) <= step || (ahead && arrival == nil) {
             if !ahead { x = target }
             if let facing = visitFacing {
@@ -419,8 +429,8 @@ struct DogBehavior {
         if x - reach < low { goRight = true }
         var target = min(max(goRight ? x + reach : x - reach, low), high)
         // Do not stop on top of another dog.
-        if let other = context.others.first(where: { abs($0 - target) < 0.5 }) {
-            target = min(max(other + (target >= other ? 0.55 : -0.55), low), high)
+        if let other = context.others.first(where: { abs($0 - target) < 0.6 }) {
+            target = min(max(other + (target >= other ? 0.65 : -0.65), low), high)
         }
         return abs(target - x) < 0.2 ? min(max(x + (goRight ? -0.5 : 0.5), low), high) : target
     }

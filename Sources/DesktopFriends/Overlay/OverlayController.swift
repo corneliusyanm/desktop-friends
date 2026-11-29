@@ -296,10 +296,10 @@ final class OverlayController {
         let context = strip.context
         let spot = Float.random(in: context.walkable.lowerBound * 0.8...context.walkable.upperBound * 0.8)
         strip.renderer.dropProp(atX: spot, treat: false)
-        var slot: Float = -0.3
+        var slot: Float = -0.6
         for dog in strip.dogs {
             dog.handle(.greet(atX: spot + slot), context: context)
-            slot += 0.3
+            slot += 0.6
         }
         strip.wake()
     }

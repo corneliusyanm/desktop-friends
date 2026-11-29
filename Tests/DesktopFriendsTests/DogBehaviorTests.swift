@@ -233,3 +233,89 @@ extension DogBehaviorTests {
         "happy", "bark", "alert", "dragged", "falling",
     ]
 }
+
+/// Watcher, greeting, focus naps and other dogs.
+struct DogSocialTests {
+    static let day = DogBehaviorTests.day
+
+    @Test func stareWalksToTheSpotThenSitsAndStares() {
+        var dog = DogBehaviorTests.dog(x: -2)
+        dog.handle(.alert(true), context: Self.day)
+        #expect(dog.look.animation == "alert")
+        #expect(dog.look.earsUp)
+        dog.handle(.stare(atX: 0), context: Self.day)
+        #expect(dog.state == .wander)
+        DogBehaviorTests.run(&dog, seconds: 10)
+        #expect(dog.state == .alert)
+        #expect(abs(dog.x) < 0.01)
+        #expect(dog.look.animation == "sit")
+        DogBehaviorTests.run(&dog, seconds: 300)
+        #expect(dog.state == .alert)  // keeps staring until you leave
+    }
+
+    @Test func barkingDuringAnAlertGoesBackToStaring() {
+        var dog = DogBehaviorTests.dog()
+        dog.handle(.alert(true), context: Self.day)
+        dog.handle(.bark, context: Self.day)
+        #expect(dog.state == .bark)
+        DogBehaviorTests.run(&dog, seconds: 2)
+        #expect(dog.state == .alert)
+        dog.handle(.alert(false), context: Self.day)
+        #expect(dog.state == .happy)
+    }
+
+    @Test func greetRunsOverAndIsHappy() {
+        var dog = DogBehaviorTests.dog(x: -2)
+        dog.handle(.greet(atX: 1), context: Self.day)
+        #expect(dog.state == .run)
+        let seen = DogBehaviorTests.run(&dog, seconds: 4)
+        #expect(seen.contains(.happy))
+        #expect(abs(dog.x - 1) < 0.01)
+    }
+
+    @Test func napLastsUntilWake() {
+        var dog = DogBehaviorTests.dog()
+        dog.handle(.nap, context: Self.day)
+        DogBehaviorTests.run(&dog, seconds: 10)
+        #expect(dog.state == .sleep)
+        DogBehaviorTests.run(&dog, seconds: 3000)
+        #expect(dog.state == .sleep)
+        dog.handle(.wake, context: Self.day)
+        #expect(dog.state == .idle)
+        let seen = DogBehaviorTests.run(&dog, seconds: 120)
+        #expect(seen.contains(.wander) || seen.contains(.run) || seen.contains(.sit))
+    }
+
+    @Test func dogsDoNotStandOnEachOther() {
+        // Two dogs on a short strip for ten minutes: whenever both rest, they are apart.
+        var a = DogBehaviorTests.dog(seed: 11, x: -1), b = DogBehaviorTests.dog(seed: 12, x: 1)
+        var context = DogContext(walkable: -2...2, hour: 14)
+        var closest: Float = 10
+        for _ in 0..<6000 {
+            context.others = [b.x]
+            a.update(dt: 0.1, context: context)
+            context.others = [a.x]
+            b.update(dt: 0.1, context: context)
+            // Both settled for at least half a second (passing by each other is fine).
+            let resting: [DogState] = [.idle, .sit, .lie, .sleep]
+            if resting.contains(a.state), resting.contains(b.state), a.timeInState > 0.5, b.timeInState > 0.5 {
+                closest = min(closest, abs(a.x - b.x))
+            }
+        }
+        #expect(closest > 0.4)
+    }
+
+    @Test func affectionateDogComesToTheCursor() {
+        var personality = PetDefinition.Personality()
+        personality.affection = 1
+        var dog = DogBehavior(personality: personality, speeds: DogBehaviorTests.speeds, x: -2, seed: 4)
+        var context = Self.day
+        context.cursorX = 2
+        var best: Float = -2
+        for _ in 0..<1200 {
+            dog.update(dt: 0.1, context: context)
+            best = max(best, dog.x)
+        }
+        #expect(best > 1.2)
+    }
+}

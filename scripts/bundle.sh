@@ -18,6 +18,13 @@ cp "$ROOT/Support/Info.plist" "$APP/Contents/Info.plist"
 # Only the app's own data: pet definitions and converted models.
 rsync -a --delete --exclude '.DS_Store' "$ROOT/Resources/" "$APP/Contents/Resources/"
 
-# Local development signing only ("-" = ad-hoc). No notarization.
-codesign --force --sign - "$APP" >/dev/null
-echo "built $APP ($CONFIG)"
+# Local development signing only. No notarization.
+# If a self-signed certificate named "Desktop Friends Dev" exists in the login keychain, use
+# it: macOS then remembers the Automation permission across rebuilds. Otherwise sign ad hoc
+# ("-"), which works but makes macOS ask again after every rebuild.
+IDENTITY="-"
+if security find-identity -v -p codesigning 2>/dev/null | grep -q '"Desktop Friends Dev"'; then
+  IDENTITY="Desktop Friends Dev"
+fi
+codesign --force --sign "$IDENTITY" "$APP" >/dev/null
+echo "built $APP ($CONFIG, signed: $IDENTITY)"

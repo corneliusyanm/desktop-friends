@@ -26,7 +26,7 @@ measure() {
   wait "$pid" 2>/dev/null || true
 }
 
-echo "Desktop Friends, one dog, $(sw_vers -productVersion), $(sysctl -n machdep.cpu.brand_string)"
+echo "Desktop Friends, three dogs, $(sw_vers -productVersion), $(sysctl -n machdep.cpu.brand_string)"
 measure "walking (30 fps)" DF_FORCE_STATE=wander
 measure "idle (15 fps)" DF_FORCE_STATE=idle
 measure "sitting (15 fps)" DF_FORCE_STATE=sit

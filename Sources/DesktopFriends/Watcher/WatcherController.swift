@@ -41,7 +41,15 @@ final class WatcherController {
         config = settings.settings.watcher
         snooze = settings.settings.snooze
         engine = EscalationEngine(timings: config.timings, closeEnabled: config.closeTabEnabled)
+        if fakeDistraction {
+            // Test run: short timings, no stats, nothing closed.
+            engine = EscalationEngine(timings: EscalationTimings(notice: 0, stare: 4, bark: 9, close: 900), closeEnabled: false)
+        }
     }
+
+    /// `DF_FAKE_DISTRACTION=1` (debug builds): pretend a blocked site is open from second 3 to 22.
+    private let fakeDistraction = DebugOptions.env["DF_FAKE_DISTRACTION"] == "1"
+    private let startedAt = Date()
 
     func start() {
         frontBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
@@ -131,13 +139,18 @@ final class WatcherController {
             onChange?()
         }
 
-        let distracted = isWatchingNow && !snooze.isSnoozed(at: now)
+        var distracted = isWatchingNow && !snooze.isSnoozed(at: now)
             && DistractionMatcher.isBlocked(url: currentURL, bundleID: bundleID, config: config)
-        if distracted { stats.addBlockedTime(dt, at: now) }
+        if fakeDistraction {
+            let t = now.timeIntervalSince(startedAt)
+            distracted = t > 3 && t < 22
+        } else if distracted {
+            stats.addBlockedTime(dt, at: now)
+        }
         for event in engine.update(isDistracted: distracted, dt: dt) {
             switch event {
-            case .entered(.notice): stats.recordDistraction(at: now)
-            case .entered(.bark): stats.recordBark(at: now)
+            case .entered(.notice) where !fakeDistraction: stats.recordDistraction(at: now)
+            case .entered(.bark) where !fakeDistraction: stats.recordBark(at: now)
             case .entered(.close): closeDistraction(bundleID: bundleID)
             case .relaxed: stats.flush()
             default: break
