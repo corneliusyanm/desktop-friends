@@ -141,13 +141,14 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   a fat Corgi (`Resources/Pets/corgi`, in the app since 2026-12-29; the old recolored one is in git before that). Owner's taste: natural
   proportions, short muzzle, small ears, tiny tail, closed soft smile most of the time, tongue
   out only sometimes. Always show pictures or videos and ask before settling on a look.
-- `make corgi` builds it in two steps. `tools/corgi/shape.py` has the body as math (signed
+- `make corgi` (or `make dog-<name>`) builds one in two steps. `tools/dogs/breeds.py` has each
+  breed's proportions and colors, `shape.py` has the body as math (signed
   distance functions), paint, bones and bone weights; `mesh.py` turns that into a light mesh
-  (29,000 triangles, about 10 s, cached in `build/corgi-mesh.npz`); `motion.py` poses the bones for every
+  (29,000 triangles, about 10 s, cached in `build/<name>-mesh.npz`); `motion.py` poses the bones for every
   frame and writes the model files (1 s, so movement is quick to tune).
 - The mouth is sculpted closed and the jaw bone opens it. The other way around left a dark gap,
   a short chin and folds, which looked like an old person without teeth from the side.
-- Proportions are the numbers at the top of `shape.py`. Movements are plain functions of time in
+- Movements are plain functions of time in
   `motion.py` (`idle`, `walk`, `run`, `sit`, `lie`, `sleep`, `bark`, `happy`, ...); legs are solved
   from where the paws should be, so paws do not slide. `follow` adds ears, belly and tongue that
   lag and bounce (small springs). Resting poses are lowered until the body touches the floor.

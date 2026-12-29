@@ -1,32 +1,28 @@
-"""The Corgi's body as math: signed distance functions ("how far is this point from the skin"),
+"""A dog's body as math: signed distance functions ("how far is this point from the skin"),
 its paint, and which bone moves which part. No Blender in here, only numpy.
 
 Space: x forward, y to its left, z up. The dog stands on z = 0 and is about 1.1 units tall.
 Head parts live in their own "head space" (origin in the middle of the skull), see `hs`.
 """
 import math
+import os
 import numpy as np
+from breeds import BREEDS
 
 F = np.float32
 
-# --- Proportions: the numbers to change for "rounder", "smaller ears", ...
-DROP = -0.060        # body height offset (negative: shorter legs)
-SHORT = -0.050       # body length offset (negative: shorter)
-GIRTH = 1.27         # body width
-LEGS = 1.20          # leg thickness
-HEAD = 1.36          # head size
-JOWLS = 1.06         # cheek width
-MUZZLE = 0.12        # muzzle length
-EARS = 0.78
-EYES = 1.03
-NOSE_SIZE = 1.12
+DOG = os.environ.get("DOG", "corgi")
+B = BREEDS[DOG]
+DROP, SHORT, GIRTH, LEGS, HEAD, JOWLS, MUZZLE, EARS, EYES, NOSE_SIZE = (
+    B[k] for k in "DROP SHORT GIRTH LEGS HEAD JOWLS MUZZLE EARS EYES NOSE_SIZE".split())
+COAT, LIGHT, WHITE = B["COAT"], B["LIGHT"], B["WHITE"]
 LIPS = 0.0075        # width of the line between the closed lips (the jaw bone opens the mouth)
+TALL = DROP + 0.060  # how much taller than the Corgi, whose bones the numbers below were made for
 
-COAT, LIGHT, WHITE = "C97238", "E9B27C", "FFF8EE"
 PINK, DARK, LIP, MOUTH = "EDA79B", "2A1A16", "4A2C25", "7A2A2C"
 IRIS, PUPIL, NOSE_COLOR, TONGUE = "4A2614", "080404", "241815", "E9808A"
 
-HEAD_AT = np.array([0.470, 0, 0.845 + DROP], F)
+HEAD_AT = np.array([B["HEAD_X"], 0, B["HEAD_Z"] + DROP], F)
 EYE_AT = (0.117, 0.069, 0.020)
 LID_UP, LID_LOW = 0.0235, 0.0200
 MOUTH_BACK, MOUTH_WIDE = 0.092, 0.092
@@ -112,11 +108,12 @@ def trunk(p):
     d = su(d, ell(p, (-0.07, 0, 0.400 + Z), (0.29, 0.205 * G, 0.205)), 0.09)                  # belly
     d = su(d, ell(p, (-0.40 - BL, 0, 0.465 + Z), (0.185, 0.195 * G, 0.215)), 0.08)            # round bum
     d = su(d, thigh(m), 0.07)
-    d = su(d, ell(m, (-0.505, 0.066, 0.42 + Z), (0.090, 0.080, 0.130), ry=-8), 0.05)          # fluffy pants
+    if B["TAIL"] == "nub": d = su(d, ell(m, (-0.505, 0.066, 0.42 + Z), (0.090, 0.080, 0.130), ry=-8), 0.05)   # fluffy pants
+    else: d = su(d, ell(m, (-0.440, 0.070, 0.40 + Z), (0.100, 0.075, 0.160), ry=-6), 0.10)
     d = su(d, shoulder(m), 0.06)
     for a, b, r in (((0.40, 0.045, 0.42), (0.455, 0.040, 0.335), .050), ((0.36, 0.115, 0.44), (0.390, 0.135, 0.350), .045),
                     ((0.43, 0.0, 0.50), (0.505, 0.0, 0.435), .050), ((-0.52 - BL, 0.085, 0.36), (-0.590 - BL, 0.100, 0.285), .045),
-                    ((-0.55 - BL, 0.055, 0.42), (-0.640 - BL, 0.065, 0.360), .045)):           # soft tufts
+                    ((-0.55 - BL, 0.055, 0.42), (-0.640 - BL, 0.065, 0.360), .045))[:5 if B["TAIL"] == "nub" else 3]:   # soft tufts
         b = tuple(x + (y - x) * .72 for x, y in zip(a, b))
         d = su(d, cap(m, (a[0], a[1], a[2] + Z), (b[0], b[1], b[2] + Z), r * 1.08, .020), 0.050)
     return d
@@ -130,8 +127,18 @@ def neck(p):
     d = su(d, ell(p, (0.375, 0, 0.600 + Z), (0.125, 0.170 * GIRTH, 0.170), ry=-25), 0.09)
     return su(d, ell(mir(p), (0.345, 0.085, 0.660 + Z), (0.095, 0.090, 0.125), ry=-20), 0.07)
 
-TAIL_AT = (-0.575 - SHORT - 0.030, 0, 0.575 + DROP + 0.030)
-def tail(p): return ell(p, TAIL_AT, (0.066, 0.054, 0.054), ry=30)
+NUB_AT = (-0.575 - SHORT - 0.030, 0, 0.575 + DROP + 0.030)
+CURL_AT = (-0.405 - SHORT, 0.475 + DROP + 0.185 * GIRTH + 0.090)      # middle of the curl (x, z)
+CURL = 0.112
+def tail(p):
+    if B["TAIL"] == "nub": return ell(p, NUB_AT, (0.066, 0.054, 0.054), ry=30)
+    a = np.radians(np.linspace(243, -48, 17)); u = np.linspace(0, 1, 17)          # up from the back, then forward and down
+    x, z = CURL_AT[0] + CURL * np.cos(a), CURL_AT[1] + CURL * np.sin(a); y = 0.055 * u**1.5
+    r = 0.058 + 0.030 * np.sin(np.pi * np.minimum(u * 1.05, 1)) - 0.034 * u**6; d = None
+    for k in range(16):
+        c = cap(p, (x[k], y[k], z[k]), (x[k + 1], y[k + 1], z[k + 1]), r[k], r[k + 1]); d = c if d is None else su(d, c, 0.02)
+    return d
+TAIL_ROOT = (NUB_AT[0] + 0.055, 0, NUB_AT[2] - 0.02) if B["TAIL"] == "nub" else (CURL_AT[0] - 0.045, 0, CURL_AT[1] - 0.120)
 
 def body(p):
     m = mir(p)
@@ -141,15 +148,15 @@ def body(p):
 
 
 # --- Head (points in head space)
-EAR_AT = (-0.045, 0.122, 0.066)
+EAR_AT = B["EAR_AT"]
 def ear_space(m):
     q = (m - A(*EAR_AT)) / F(EARS)
-    return rot(rot(rot(q, 0, -20), 1, -8), 2, -24)
+    return rot(rot(rot(q, 0, -B["EAR_OUT"]), 1, -8), 2, -24)
 
 def ear(q):
     """Leaf shape and the hollow inside it. z runs up the ear, y across, x to the front."""
     L = 0.178; t = np.clip(q[..., 2] / L, 0, 1)
-    w = 0.079 * (1 - t**2.6)**0.55 * (0.98 + 0.25 * t * (1 - t)) + 0.004; dp = 0.034 * (1 - 0.50 * t)
+    w = 0.079 * B["EAR_WIDE"] * (1 - t**B["EAR_POINT"])**0.55 * (0.98 + 0.25 * t * (1 - t)) + 0.004; dp = 0.034 * (1 - 0.50 * t)
     x = q[..., 0] + 0.35 * q[..., 1]**2 / 0.08 * 0.5
     e = (np.sqrt((q[..., 1] / w)**2 + (x / dp)**2) - 1) * np.minimum(w, dp) * 0.9
     e = np.maximum(np.maximum(e, q[..., 2] - L), -q[..., 2] - 0.06)
@@ -210,7 +217,18 @@ def lin(h):
     c = np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)])
     return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055)**2.4)
 
-def paint(P):
+def face_lines(c, h, hm, dark):
+    mix = lambda c, to, w: c * (1 - w[:, None]) + to * w[:, None]
+    o, a = eye_opening(hm); below = sm(.004, -.006, (hm - A(*EYE_AT)) @ A(*GAZE_UP))
+    c = mix(c, dark, (1 - sm(.0008, .0050, o)) * (a > 0) * (ln(hm - A(*EYE_AT)) < .05) * (.75 - .55 * below))
+    g, xr, _ = mouth(h); ends = sm(-.004, .030, xr) * (1 - sm(MOUTH_WIDE - .012, MOUTH_WIDE + .002, np.abs(h[:, 1])))
+    c = mix(c, lin(LIP), (1 - sm(.0005, .0035, g)) * ends)
+    c = mix(c, lin(MOUTH), sm(.003, .010, -head(h, cut_mouth=False)) * (g < .012) * (xr > -.02))      # inside the mouth
+    return c
+
+def paint(P): return PAINTS[B["PAINT"]](P)
+
+def paint_corgi(P):
     coat, light, white, dark = lin(COAT), lin(LIGHT), lin(WHITE), lin(DARK)
     m = mir(P); h = hs(P); hm = mir(h); Z, BL = DROP, SHORT
     nz = noise(P, 22, 3) * 0.010
@@ -233,33 +251,59 @@ def paint(P):
     c = mix(c, white, 0.42 * mask(ell(hm, (0.122, 0.060, 0.070), (0.05, 0.021, 0.013), rx=4), .008))
     q = ear_space(hm); e, s = ear(q)
     c = mix(c, lin(PINK) * .55 + white * .45, (1 - sm(-.004, .012, s)) * sm(.000, .022, q[:, 2]) * (q[:, 0] > -0.004) * (1 - sm(.003, .014, e)))
-    o, a = eye_opening(hm); below = sm(.004, -.006, (hm - A(*EYE_AT)) @ A(*GAZE_UP))
-    c = mix(c, dark, (1 - sm(.0008, .0050, o)) * (a > 0) * (ln(hm - A(*EYE_AT)) < .05) * (.75 - .55 * below))
-    g, xr, _ = mouth(h); ends = sm(-.004, .030, xr) * (1 - sm(MOUTH_WIDE - .012, MOUTH_WIDE + .002, np.abs(h[:, 1])))
-    c = mix(c, lin(LIP), (1 - sm(.0005, .0035, g)) * ends)
-    c = mix(c, lin(MOUTH), sm(.003, .010, -head(h, cut_mouth=False)) * (g < .012) * (xr > -.02))      # inside the mouth
+    c = face_lines(c, h, hm, dark)
     return mix(b, c, in_head)
 
+
+def paint_shiba(P):
+    """Coat on top, cream below ("urajiro"): cheeks, chest, belly, inside of the legs and tail."""
+    coat, light, white, dark = lin(COAT), lin(LIGHT), lin(WHITE), lin(DARK); tan = lin(B["TAN"]) if "TAN" in B else None
+    m = mir(P); h = hs(P); hm = mir(h); Z, BL, G = DROP, SHORT, GIRTH; nz = noise(P, 22, 3) * 0.010
+    mix = lambda c, to, w: c * (1 - w[:, None]) + to * w[:, None]
+    in_head = 1 - sm(-.03, .03, head(h) * HEAD - body(P)); base = np.tile(coat, (len(P), 1))
+    def layers(c, d, soft, band):
+        """Cream where d < 0. A black coat gets a tan border around it."""
+        if tan is not None: c = mix(c, tan, 1 - sm(-.022, .022, d - band + nz))
+        return mix(c, white, 1 - sm(-soft, soft, d + nz))
+    # body
+    side = sm(0.36 + Z, 0.62 + Z, P[:, 2]); b = mix(np.tile(light, (len(P), 1)), coat, side)
+    b = b * (1 - 0.15 * sm(0.60 + Z, 0.70 + Z, P[:, 2])[:, None])
+    front = ss(0.330 - (P[:, 0] + 0.42 * (P[:, 2] - Z - 0.50)), -((P[:, 2] - Z - 0.600) - 1.25 * (P[:, 0] - 0.30)), 0.10)
+    curl = np.hypot(P[:, 0] - CURL_AT[0], P[:, 2] - CURL_AT[1])
+    d = np.minimum.reduce([front, ell(P, (0.43, 0, 0.47 + Z), (0.19, 0.150, 0.30), ry=-20), ell(P, (-0.05, 0, 0.25 + Z), (0.62, 0.115 * G, 0.10)),
+        P[:, 2] - 0.085, np.maximum(m[:, 1] - 0.100 * G, P[:, 2] - (0.26 + Z)), ell(m, (-0.58 - BL, 0.040, 0.40 + Z), (0.09, 0.075, 0.15)),
+        np.where((tail(P) < 0.02) & (P[:, 2] > CURL_AT[1] - 0.085), curl - 0.098, 9)])
+    b = layers(b, d, .024, .042)
+    # head: a mask of coat over the forehead and down the bridge of the nose
+    cheeks = np.minimum.reduce([ell(hm, (0.075, 0.120, -0.078), (0.120, 0.090, 0.062)), ell(h, (0.160, 0, -0.125), (0.150, 0.120, 0.070)),
+        ell(hm, (0.215, 0.052, -0.070), (0.080, 0.046, 0.052)), ell(h, (0.235, 0, -0.085), (0.060, 0.060, 0.040))])
+    c = layers(base, cheeks, .016, .026)
+    brow = ell(hm, (0.120, 0.050, 0.066), (0.05, 0.022, 0.014), rx=6); c = mix(c, tan if tan is not None else white, (.95 if tan is not None else .72) * (1 - sm(-.007, .007, brow)))
+    q = ear_space(hm); e, s = ear(q)
+    c = mix(c, lin(PINK) * .45 + white * .55, (1 - sm(-.004, .012, s)) * sm(.000, .022, q[:, 2]) * (q[:, 0] > -0.004) * (1 - sm(.003, .014, e)))
+    return mix(b, face_lines(c, h, hm, dark), in_head)
+
+PAINTS = dict(corgi=paint_corgi, shiba=paint_shiba)
 
 # --- Bones: name -> (parent, position)
 def _leg(side):
     y = PAW_Y * side; s = "L" if side > 0 else "R"
-    return {f"FrontUpper.{s}": ("Chest", (0.235, y, 0.345)), f"FrontLower.{s}": (f"FrontUpper.{s}", (0.215, y, 0.195)),
+    return {f"FrontUpper.{s}": ("Chest", (0.235, y, 0.345 + TALL)), f"FrontLower.{s}": (f"FrontUpper.{s}", (0.215, y, 0.195 + .35 * TALL)),
             f"FrontPaw.{s}": (f"FrontLower.{s}", (0.268, y, 0.050)),
-            f"BackUpper.{s}": ("Hips", (-0.345, y, 0.335)), f"BackLower.{s}": (f"BackUpper.{s}", (-0.335, y, 0.215)),
-            f"BackHock.{s}": (f"BackLower.{s}", (-0.462, y, 0.131)), f"BackPaw.{s}": (f"BackHock.{s}", (-0.445, y, 0.050))}
+            f"BackUpper.{s}": ("Hips", (-0.345, y, 0.335 + TALL)), f"BackLower.{s}": (f"BackUpper.{s}", (-0.335, y, 0.215 + .6 * TALL)),
+            f"BackHock.{s}": (f"BackLower.{s}", (-0.462, y, 0.131 + .4 * TALL)), f"BackPaw.{s}": (f"BackHock.{s}", (-0.445, y, 0.050))}
 
 def _h(x, y, z): return tuple(float(v) for v in from_head(x, y, z))
 _side = lambda v, s: (v[0], v[1] * s, v[2])
 BONES = {
-    "Root": (None, (0, 0, 0)), "Body": ("Root", (-0.05, 0, 0.40)), "Hips": ("Body", (-0.30, 0, 0.40)),
-    "Chest": ("Body", (0.10, 0, 0.40)), "Belly": ("Body", (-0.07, 0, 0.30)), "Neck": ("Chest", (0.23, 0, 0.52)),
+    "Root": (None, (0, 0, 0)), "Body": ("Root", (-0.05, 0, 0.40 + TALL)), "Hips": ("Body", (-0.30, 0, 0.40 + TALL)),
+    "Chest": ("Body", (0.10, 0, 0.40 + TALL)), "Belly": ("Body", (-0.07, 0, 0.30 + TALL)), "Neck": ("Chest", (0.23, 0, 0.52 + TALL)),
     "Head": ("Neck", _h(-0.075, 0, -0.055)), "Jaw": ("Head", _h(0.045, 0, -0.095)),
     "Tongue1": ("Jaw", _h(0.105, 0, -0.095)), "Tongue2": ("Tongue1", _h(MUZZLE_TIP + 0.028, 0, -0.092)),
     **{f"Ear.{n}": ("Head", _h(*_side(EAR_AT, s))) for n, s in (("L", 1), ("R", -1))},
     **{f"LidTop.{n}": ("Head", _h(*_side(EYE_AT, s))) for n, s in (("L", 1), ("R", -1))},
     **{f"LidLow.{n}": ("Head", _h(*_side(EYE_AT, s))) for n, s in (("L", 1), ("R", -1))},
-    "Tail": ("Hips", (TAIL_AT[0] + 0.055, 0, TAIL_AT[2] - 0.02)), **_leg(1), **_leg(-1),
+    "Tail": ("Hips", TAIL_ROOT), **_leg(1), **_leg(-1),
 }
 NAMES = list(BONES); PARENTS = [NAMES.index(BONES[n][0]) if BONES[n][0] else -1 for n in NAMES]
 REST = np.array([BONES[n][1] for n in NAMES], dtype=np.float64)
@@ -267,7 +311,7 @@ REST = np.array([BONES[n][1] for n in NAMES], dtype=np.float64)
 def body_weights(P):
     """Bone weights for the skin, before smoothing (points x bones), jaw and ears left out."""
     W = np.zeros((len(P), len(NAMES))); m = mir(P); at = lambda n: NAMES.index(n)
-    x, z = P[:, 0], P[:, 2]
+    x, z, low = P[:, 0], P[:, 2] - TALL, P[:, 2]
     s = x + 0.25 * (z - 0.4)
     hips = 1 - sm(-0.32, -0.04, s); chest = sm(-0.02, 0.24, s)
     neck_ = sm(0.02, 0.20, (x - 0.23) * 0.5 + (z - 0.52) * 0.87) * chest
@@ -283,12 +327,12 @@ def body_weights(P):
         for side, sgn in (("L", 1), ("R", -1)):
             on = (P[:, 1] * sgn > 0).astype(float); a, b = w * on, soft * on
             W *= (1 - a - b)[:, None]
-            paw = 1 - sm(0.045, 0.090, z)
+            paw = 1 - sm(0.045, 0.090, low)
             if name == "Front":
-                up = sm(0.15, 0.23, z)
+                up = sm(0.15, 0.23, low - .35 * TALL)
                 parts = {"Upper": up, "Lower": (1 - up) * (1 - paw), "Paw": (1 - up) * paw}
             else:
-                up = sm(0.17, 0.24, z); mid = sm(0.105, 0.155, z)
+                up = sm(0.17, 0.24, low - .6 * TALL); mid = sm(0.105, 0.155, low - .4 * TALL)
                 parts = {"Upper": up, "Lower": (1 - up) * mid, "Hock": (1 - up) * (1 - mid) * (1 - paw), "Paw": (1 - up) * (1 - mid) * paw}
             for part, v in parts.items(): W[:, at(f"{name}{part}.{side}")] += a * v
             W[:, at(f"{name}Upper.{side}")] += b

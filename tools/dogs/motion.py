@@ -1,6 +1,6 @@
-"""Moves the Corgi: poses every bone for every frame, then writes the app's model files.
+"""Moves a dog: poses every bone for every frame, then writes the app's model files.
 
-    blender -b --factory-startup -noaudio --python tools/corgi/motion.py -- <cache.npz> <Resources/Models/corgi>
+    blender -b --factory-startup -noaudio --python tools/dogs/motion.py -- <cache.npz> <Resources/Models/<breed>>
 
 Takes a second, so movement can be tuned without rebuilding the mesh. Blender is used only
 because it ships numpy. Bones have no turn of their own at rest, so all angles below are

@@ -1,6 +1,6 @@
 """Turns the math shapes into a light mesh with colors and bone weights (headless Blender):
 
-    blender -b --factory-startup -noaudio --python tools/corgi/mesh.py -- <cache.npz> [triangles]
+    blender -b --factory-startup -noaudio --python tools/dogs/mesh.py -- <cache.npz> [triangles]
 
 Slow part (about 20 s), so the result is cached; motion.py reads it.
 """
@@ -57,7 +57,7 @@ one = lambda n, name: np.eye(len(S.NAMES))[[S.NAMES.index(name)] * n]
 flat = lambda n, hexc: np.tile(S.lin(hexc), (n, 1))
 
 # Skin
-P, Q = grid_mesh(S.skin, [-0.80, -0.42, -0.04], [0.95, 0.42, 1.20], 0.0042)
+P, Q = grid_mesh(S.skin, [-0.80, -0.42, -0.04], [0.95, 0.42, 1.20 + max(S.TALL, 0)], 0.0042)
 P = P.astype(F); h = S.hs(P); hm = S.mir(h)
 inhead = 1 - S.sm(-.03, .05, S.head(h) * S.HEAD - S.body(P))
 g, xr, _ = S.mouth(h); o, a = S.eye_opening(hm)
