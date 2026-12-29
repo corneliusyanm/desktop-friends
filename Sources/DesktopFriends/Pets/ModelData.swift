@@ -37,7 +37,7 @@ struct ModelData: Sendable {
 
     static func load(from folder: URL) throws -> ModelData {
         let index = try ModelIndex.load(from: folder.appending(path: "model.json"))
-        let data = try Data(contentsOf: folder.appending(path: "model.bin"))
+        let data = try Data(contentsOf: folder.appending(path: "model.bin"), options: .mappedIfSafe)
         return try ModelData(index: index, binary: data)
     }
 
@@ -82,17 +82,25 @@ struct ModelData: Sendable {
         }
         offset += jointCount * 64
 
-        func poses(_ values: [Float]) -> [JointPose] {
-            Swift.stride(from: 0, to: values.count, by: 10).map { i in
-                JointPose(
-                    translation: SIMD3(values[i], values[i + 1], values[i + 2]),
-                    rotation: simd_normalize(simd_quatf(ix: values[i + 3], iy: values[i + 4], iz: values[i + 5], r: values[i + 6])),
-                    scale: SIMD3(values[i + 7], values[i + 8], values[i + 9]))
+        /// Reads poses straight into an array of exactly the right size (the frames are the
+        /// biggest thing we keep in memory).
+        func poses(at start: Int, count: Int) -> [JointPose] {
+            data.withUnsafeBytes { raw in
+                [JointPose](unsafeUninitializedCapacity: count) { buffer, filled in
+                    for i in 0..<count {
+                        func v(_ k: Int) -> Float { raw.loadUnaligned(fromByteOffset: start + i * 40 + k * 4, as: Float.self) }
+                        (buffer.baseAddress! + i).initialize(to: JointPose(
+                            translation: SIMD3(v(0), v(1), v(2)),
+                            rotation: simd_normalize(simd_quatf(ix: v(3), iy: v(4), iz: v(5), r: v(6))),
+                            scale: SIMD3(v(7), v(8), v(9))))
+                    }
+                    filled = count
+                }
             }
         }
-        restPose = poses(floats(offset, jointCount * 10))
+        restPose = poses(at: offset, count: jointCount)
         offset += jointCount * 40
-        frames = poses(floats(offset, frameCount * jointCount * 10))
+        frames = poses(at: offset, count: frameCount * jointCount)
 
         // Which joints actually move vertices (weights at byte 24, joint numbers at byte 40).
         var used = Set<Int>()

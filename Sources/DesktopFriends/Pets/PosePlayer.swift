@@ -72,12 +72,13 @@ final class PosePlayer {
               let full = pet.asset.data.index.clip(named: look.clip)
         else { return false }
         if currentState == state { return true }
+        let before = currentState
         currentState = state
 
         let clip = Self.slice(full, from: look.from, to: look.to, fps: pet.asset.data.index.fps)
         var layer = Layer(clip: clip, loop: look.loop ?? true, speed: look.speed ?? 1)
         queued = nil
-        if current != nil, let intro = look.intro.flatMap({ pet.asset.data.index.clip(named: $0) }) {
+        if current != nil, let intro = (before.flatMap { look.introAfter?[$0] } ?? look.intro).flatMap({ pet.asset.data.index.clip(named: $0) }) {
             queued = layer
             layer = Layer(clip: intro, loop: false, speed: 1)
         }

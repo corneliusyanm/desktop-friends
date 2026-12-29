@@ -5,7 +5,7 @@ import AppKit
 /// - `DF_DEBUG=1`: print diagnostics to stderr.
 /// - `DF_AUTOQUIT_SECONDS=30`: quit after 30 seconds (used for measurements).
 /// - `DF_FORCE_STATE=wander|idle|sit|lie|sleep|...`: keep the dog in one state (measurements).
-/// - `DF_PET=shiba`: which `Resources/Pets/<id>/pet.json` to load.
+/// - `DF_PET=shiba`: which `Resources/Pets/<id>/pet.json` to load (the app takes a list: `a,b,c`).
 /// - `DF_RESOURCES=/some/folder`: load `Pets/` and `Models/` from there instead of the bundle.
 /// - `DF_SNAPSHOT=/some/folder`: render a few poses off screen, save PNGs there, print checks, quit.
 /// - `DF_BENCH=1`: off-screen render benchmark (CPU per frame, memory), then quit.

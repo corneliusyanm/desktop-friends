@@ -12,7 +12,7 @@ import openvdb as vdb
 import shape as S
 
 out, *rest = sys.argv[sys.argv.index("--") + 1:]
-TRIS = int(rest[0]) if rest else 34000
+TRIS = int(rest[0]) if rest else 17000
 F = np.float32
 
 def grid_mesh(f, lo, hi, step):
@@ -73,11 +73,11 @@ parts.append((P, T, normals(S.skin, P), S.paint(P), np.zeros(len(P)), W))
 # Tongue: the tip has its own bone
 c = S.from_head(S.MUZZLE_TIP, 0, -0.13)
 P, Q = grid_mesh(S.tongue, list(c + np.array([-0.16, -0.08, -0.12])), list(c + np.array([0.09, 0.08, 0.10])), 0.004)
-P, T = decimate(P.astype(F), Q, 700); x = S.hs(P)[:, 0]
+P, T = decimate(P.astype(F), Q, 500); x = S.hs(P)[:, 0]
 w = S.sm(S.MUZZLE_TIP - .020, S.MUZZLE_TIP + .012, x)[:, None]
 parts.append((P, T, normals(S.tongue, P), flat(len(P), S.TONGUE), np.full(len(P), .35), one(len(P), "Tongue1") * (1 - w) + one(len(P), "Tongue2") * w))
 
-def ball(center, radii, basis, color, gloss, bone, keep=None, rings=14, segs=22):
+def ball(center, radii, basis, color, gloss, bone, keep=None, rings=10, segs=16):
     """Ellipsoid in head space. `basis` rows are its axes. `keep(direction)` cuts it."""
     bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=segs, v_segments=rings, radius=1)
     bmesh.ops.triangulate(bm, faces=bm.faces)
@@ -88,7 +88,7 @@ def ball(center, radii, basis, color, gloss, bone, keep=None, rings=14, segs=22)
     col = color(d) if callable(color) else flat(len(d), color)
     parts.append(((S.HEAD_AT + p * S.HEAD).astype(F), t, n, col, np.full(len(d), gloss), one(len(d), bone)))
 
-nose = (S.MUZZLE_TIP + 0.034 - .012, 0, -0.018)
+nose = (S.MUZZLE_TIP + 0.018, 0, -0.025)
 ball(nose, [v * S.NOSE_SIZE for v in (.024, .036, .024)], np.eye(3), S.NOSE_COLOR, .8, "Head")
 for name, s in (("L", 1), ("R", -1)):
     M = np.array([1, s, 1]); c = np.array(S.EYE_AT) * M; e = S.EYES
@@ -101,13 +101,13 @@ for name, s in (("L", 1), ("R", -1)):
         f = np.sqrt(.0318**2 - off[0]**2 - off[1]**2)
         out_ = L[0] * f + L[1] * off[0] + L[2] * off[1]; up = np.cross(out_, L[1]); up /= np.linalg.norm(up)
         flatly = np.array([out_ / np.linalg.norm(out_), np.cross(up, out_ / np.linalg.norm(out_)), up])        # lies on the eye
-        ball(c + out_ * e * .985, [.0012, r * e, r * e], flatly, "FFFFFF", 2.0, "Head", rings=6, segs=14)
+        ball(c + out_ * e * .985, [.0012, r * e, r * e], flatly, "FFFFFF", 2.0, "Head", rings=4, segs=10)
     # Lids: shells that turn around the eye's side axis. Built closed; motion.py opens them.
     for bone, sg in (("LidTop", 1), ("LidLow", -1)):
         ang = lambda d, sg=sg: np.degrees(np.arctan2(d[:, 2] * sg, d[:, 0]))
         def color(d, ang=ang):
             w = (1 - S.sm(-44, -34, ang(d)))[:, None]; return S.lin(S.COAT) * (1 - w) + S.lin(S.DARK) * w
-        ball(c, [.0338 * e] * 3, B, color, 0, f"{bone}.{name}", keep=lambda d, ang=ang: (ang(d) > -50) & (ang(d) < 125), rings=36, segs=30)
+        ball(c, [(.0338 if sg > 0 else .0344) * e] * 3, B, color, 0, f"{bone}.{name}", keep=lambda d, ang=ang: (ang(d) > -50) & (ang(d) < 125), rings=24, segs=20)
 
 n = 0; idx = []
 for p in parts: idx.append(p[1] + n); n += len(p[0])

@@ -128,7 +128,7 @@ enum SnapshotRunner {
             player.wagFrequency = segment.state == "walk" ? 1.6 : 2.6
             for _ in 0..<Int(segment.seconds * 30) {
                 pet.yaw += (segment.yaw - pet.yaw) * 0.18
-                if segment.state == "walk" { pet.position.x += pet.groundSpeed(for: "walk") / 30 }
+                if ["walk", "run"].contains(segment.state) { pet.position.x += pet.groundSpeed(for: segment.state) / 30 }
                 player.advance(1.0 / 30)
                 player.apply()
                 let snap = try renderer.snapshot(pixelWidth: Int(size[0] * 2), pixelHeight: Int(size[1] * 2))

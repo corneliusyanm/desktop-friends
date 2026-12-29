@@ -234,7 +234,7 @@ final class OverlayController {
 
     private func addDogs() {
         guard let resources = DebugOptions.resources, let strip = mainStrip else { return }
-        let ids = DebugOptions.env["DF_PET"].map { [$0] } ?? settings.settings.pets
+        let ids = DebugOptions.env["DF_PET"].map { $0.split(separator: ",").map(String.init) } ?? settings.settings.pets
         let range = strip.context.walkable
         for (i, id) in ids.enumerated() {
             do {

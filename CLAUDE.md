@@ -143,18 +143,27 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   out only sometimes. Always show pictures or videos and ask before settling on a look.
 - `make corgi` builds it in two steps. `tools/corgi/shape.py` has the body as math (signed
   distance functions), paint, bones and bone weights; `mesh.py` turns that into a light mesh
-  (42,000 triangles, about 10 s, cached in `build/corgi-mesh.npz`); `motion.py` poses the bones for every
+  (21,000 triangles, about 10 s, cached in `build/corgi-mesh.npz`); `motion.py` poses the bones for every
   frame and writes the model files (1 s, so movement is quick to tune).
 - Proportions are the numbers at the top of `shape.py`. Movements are plain functions of time in
-  `motion.py` (`idle`, `walk`, `sit_down`, `sit`); legs are solved from where the paws should be.
+  `motion.py` (`idle`, `walk`, `run`, `sit`, `lie`, `sleep`, `bark`, `happy`, ...); legs are solved
+  from where the paws should be, so paws do not slide. `follow` adds ears, belly and tongue that
+  lag and bounce (small springs). Resting poses are lowered until the body touches the floor.
+- Tongue: out about half of the time when standing, sitting or lying, always in while walking,
+  out while running and happy (owner's choice).
 - Face bones: `Jaw`, `Tongue1/2`, `LidTop`, `LidLow` per eye (blink closes the top lid, a happy
-  squint raises the low one), `Ear.L/R`. Color is painted per vertex, alpha is gloss (eyes, nose).
+  squint raises the low one, `joy` closes the eyes in an upward curve), `Ear.L/R`. Color is painted per vertex, alpha is gloss (eyes, nose).
 - Model format is now DFM2: 56 bytes per vertex, the last 4 are painted color and gloss.
-- `states.<name>.intro` in pet.json plays a clip once before the state's own clip (sitting down).
+- `states.<name>.intro` in pet.json plays a clip once before the state's own clip (sitting down);
+  `introAfter` picks one by the state before (`SitUp` when idle follows sit).
 - `scripts/film.sh corgi2 out.mp4 "walk@-0.4:4,sit@-0.7:6"` films a pet with the app's renderer
   (needs ffmpeg). `tools/spikes/corgi_look.py` is the look study with all earlier versions.
-- Not done yet: run, lie, sleep, bark, happy, eat, held (they reuse idle, walk or sit for now),
-  and CPU and memory are not measured with this model.
+- Measured with three new Corgis on two displays (laptop and 5120 px monitor), optimized build:
+  walking 2.5% CPU, idle 1.4%, running 2.4%, sleeping 0.6%, 199 to 202 MB (old dogs in the same
+  setup: 192 to 196 MB). Memory is right at the 200 MB budget, so watch it when more own models
+  are added.
+- To measure without touching the owner's settings or stats, run the optimized binary with
+  `CFFIXED_USER_HOME=<temp folder>` and a settings.json that turns the watcher off.
 
 ## M2 to M5 notes
 
@@ -219,6 +228,7 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   `DF_SNAPSHOT_STATES=idle,sit+look,happy+hearts,dragged,playBow,eat` render check sheets.
 - **Signing.** `scripts/bundle.sh` signs with a keychain identity named "Desktop Friends Dev"
   when it exists (it does not need to be trusted) (so macOS keeps the Automation permission across rebuilds), else ad hoc.
+  `scripts/make-cert.sh` makes that identity (the owner runs it, once).
 
 ## Measurements (one dog, laptop screen, release build, `make measure`)
 

@@ -45,6 +45,9 @@ struct PetDefinition: Decodable, Equatable, Sendable {
         var speed: Double?
         /// Clip played once before `clip` (for example sitting down before sitting).
         var intro: String?
+        /// Intro clips by the state that came before (wins over `intro`), for example
+        /// `{"sit": "SitUp"}` on idle.
+        var introAfter: [String: String]?
         /// Name of a procedural pose (see `poses`) applied on top of the clip.
         var pose: String?
     }

@@ -16,7 +16,7 @@ GIRTH = 1.27         # body width
 LEGS = 1.20          # leg thickness
 HEAD = 1.36          # head size
 JOWLS = 1.06         # cheek width
-MUZZLE = 0.40        # muzzle length
+MUZZLE = 0.12        # muzzle length
 EARS = 0.78
 EYES = 1.03
 NOSE_SIZE = 1.12
@@ -26,7 +26,7 @@ COAT, LIGHT, WHITE = "C97238", "E9B27C", "FFF8EE"
 PINK, DARK, LIP, MOUTH = "EDA79B", "2A1A16", "4A2C25", "7A2A2C"
 IRIS, PUPIL, NOSE_COLOR, TONGUE = "4A2614", "080404", "241815", "E9808A"
 
-HEAD_AT = np.array([0.505, 0, 0.845 + DROP], F)
+HEAD_AT = np.array([0.470, 0, 0.845 + DROP], F)
 EYE_AT = (0.117, 0.069, 0.020)
 LID_UP, LID_LOW = 0.0235, 0.0200
 MOUTH_BACK, MOUTH_WIDE = 0.092, 0.092
@@ -154,7 +154,7 @@ def ear(q):
     e = (np.sqrt((q[..., 1] / w)**2 + (x / dp)**2) - 1) * np.minimum(w, dp) * 0.9
     e = np.maximum(np.maximum(e, q[..., 2] - L), -q[..., 2] - 0.06)
     s = np.sqrt((q[..., 1] / (w * 0.70 + 1e-3))**2 + ((x - 0.034) / 0.026)**2 + ((q[..., 2] - 0.078) / 0.092)**2) - 1
-    return e, s * 0.024
+    return e, np.maximum(s * 0.024, 0.010 - q[..., 2])
 
 def smile_z(p): return -0.092 + 4.2 * np.maximum(np.abs(p[..., 1]) - 0.018, 0)**1.75
 def mouth(p):
@@ -230,9 +230,9 @@ def paint(P):
         mask(ell(h, (0.150, 0, 0.070), (0.085, 0.024, 0.120)), .012), mask(ell(hm, (0.085, 0.090, -0.112), (0.135, 0.095, 0.068)), .02)]))
     c = mix(c, white, 0.42 * mask(ell(hm, (0.122, 0.060, 0.070), (0.05, 0.021, 0.013), rx=4), .008))
     q = ear_space(hm); _, s = ear(q)
-    c = mix(c, lin(PINK) * .55 + white * .45, (1 - sm(-.004, .012, s)) * (q[:, 2] > -0.01) * (q[:, 0] > -0.004))
+    c = mix(c, lin(PINK) * .55 + white * .45, (1 - sm(-.004, .012, s)) * sm(.000, .022, q[:, 2]) * (q[:, 0] > -0.004))
     o, a = eye_opening(hm); below = sm(.004, -.006, (hm - A(*EYE_AT)) @ A(*GAZE_UP))
-    c = mix(c, dark, (1 - sm(.0008, .0050, o)) * (a > 0) * (ln(hm - A(*EYE_AT)) < .05) * (1 - .65 * below))
+    c = mix(c, dark, (1 - sm(.0008, .0050, o)) * (a > 0) * (ln(hm - A(*EYE_AT)) < .05) * (.75 - .55 * below))
     g, xr, _ = mouth(h); ends = sm(-.004, .030, xr) * (1 - sm(MOUTH_WIDE - .012, MOUTH_WIDE + .002, np.abs(h[:, 1])))
     c = mix(c, lin(LIP), (1 - sm(.0010, .0050, g)) * ends)
     c = mix(c, lin(MOUTH), sm(.003, .010, -head(h, cut_mouth=False)) * (g < .012) * (xr > -.02))      # inside the mouth

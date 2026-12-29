@@ -7,53 +7,63 @@
   "colors": {},
   "states": {
     "idle": {
-      "clip": "Idle"
+      "clip": "Idle",
+      "introAfter": {
+        "sit": "SitUp",
+        "lie": "LieUp",
+        "sleep": "LieUp"
+      }
     },
     "lookAround": {
-      "clip": "Idle"
+      "clip": "LookAround"
     },
     "sniff": {
-      "clip": "Idle"
-    },
-    "happy": {
-      "clip": "Idle"
-    },
-    "bark": {
-      "clip": "Idle"
-    },
-    "alert": {
-      "clip": "Idle"
-    },
-    "dragged": {
-      "clip": "Idle"
-    },
-    "falling": {
-      "clip": "Idle"
-    },
-    "eat": {
-      "clip": "Idle"
-    },
-    "playBow": {
-      "clip": "Idle"
+      "clip": "Sniff"
     },
     "walk": {
       "clip": "Walk"
     },
     "run": {
-      "clip": "Walk",
-      "speed": 1.6
+      "clip": "Run"
     },
     "sit": {
       "clip": "Sit",
       "intro": "SitDown"
     },
     "lie": {
-      "clip": "Sit",
-      "intro": "SitDown"
+      "clip": "Lie",
+      "intro": "LieDown",
+      "introAfter": {
+        "sit": "SitToLie",
+        "sleep": "WakeUp"
+      }
     },
     "sleep": {
-      "clip": "Sit",
-      "intro": "SitDown"
+      "clip": "Sleep",
+      "introAfter": {
+        "lie": "FallAsleep"
+      }
+    },
+    "happy": {
+      "clip": "Happy"
+    },
+    "bark": {
+      "clip": "Bark"
+    },
+    "alert": {
+      "clip": "Alert"
+    },
+    "dragged": {
+      "clip": "Held"
+    },
+    "falling": {
+      "clip": "Falling"
+    },
+    "eat": {
+      "clip": "Eat"
+    },
+    "playBow": {
+      "clip": "Bow"
     }
   },
   "poses": {},
