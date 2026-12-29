@@ -5,11 +5,13 @@ import numpy as np
 import openvdb as vdb
 from mathutils import Vector, Matrix
 args=sys.argv[sys.argv.index("--")+1:]; OUT,VAR=args[0],args[1]; FAST="fast" in args
-P0=dict(head=1.0, hx=0.0, hz=0.0, leg=0.0, blen=0.0, girth=1.0, muzzle=1.0, cheek=1.0, ear=1.0, eye=1.0, mouth=1.0, closed=False, tail="nub", tongue=True, lid=.7, coat="BF662B", light="E0A067")
+P0=dict(head=1.0, hx=0.0, hz=0.0, leg=0.0, blen=0.0, girth=1.0, muzzle=1.0, cheek=1.0, ear=1.0, eye=1.0, mouth=1.0, closed=False, tail="nub", tongue=True, belly=0.0, limb=1.0, jaw=1.0, lid=.7, coat="BF662B", light="E0A067")
 V=dict(
  A=dict(head=1.20, muzzle=0.84, leg=-0.03, blen=-0.03, lid=.78),
  B=dict(head=1.34, hz=0.015, cheek=1.14, muzzle=0.80, eye=1.12, mouth=1.55, tail="fluffy", blen=-0.04, lid=.62, coat="D47A2B", light="EDAF6C"),
  C=dict(head=1.10, hz=0.055, leg=0.085, girth=0.90, blen=-0.04, muzzle=0.92, closed=True, tail="fluffy", mouth=0.75, tongue=False, coat="C98548", light="EBBC8A"),
+ D=dict(head=1.29, hz=-0.010, muzzle=0.68, cheek=1.10, leg=-0.045, blen=-0.045, girth=1.13, belly=0.6, limb=1.10, ear=0.93, eye=1.04, mouth=0.95, lid=.80, jaw=0.72),
+ E=dict(head=1.36, hz=-0.020, muzzle=0.60, cheek=1.22, leg=-0.060, blen=-0.050, girth=1.27, belly=1.0, limb=1.20, ear=0.88, eye=1.04, mouth=0.95, lid=.80, jaw=0.66),
 )[VAR]
 K={**P0,**V}
 H=0.0075 if FAST else 0.0048
@@ -36,26 +38,27 @@ def ss(a,b,k): return -su(-a,b,k)
 def mir(p): q=p.copy(); q[...,1]=np.abs(q[...,1]); return q
 def sm(e0,e1,x): t=np.clip((x-e0)/(e1-e0),0,1); return t*t*(3-2*t)
 
-LZ=K["leg"]; G=K["girth"]; BL=K["blen"]
+LT=K["limb"]; LZ=K["leg"]; G=K["girth"]; BL=K["blen"]
 def limbs(p):
     m=mir(p); Z=LZ
-    f=cap(m,(0.235-0,0.125*G,0.40+Z),(0.262,0.122*G,0.135+Z*.35),0.078,0.047)
-    f=su(f,cap(m,(0.262,0.122*G,0.135+Z*.35),(0.268,0.122*G,0.06),0.047,0.045),0.03)
-    f=su(f,ell(m,(0.298,0.122*G,0.040),(0.078,0.056,0.043)),0.035)
-    h=cap(m,(-0.365,0.118*G,0.36+Z),(-0.40,0.128*G,0.235+Z*.6),0.085,0.058)
-    h=su(h,cap(m,(-0.40,0.128*G,0.235+Z*.6),(-0.462,0.126*G,0.155+Z*.4),0.056,0.043),0.04)
-    h=su(h,cap(m,(-0.462,0.126*G,0.155+Z*.4),(-0.452,0.126*G,0.055),0.043,0.042),0.03)
-    h=su(h,ell(m,(-0.417,0.126*G,0.040),(0.078,0.056,0.043)),0.035)
+    f=cap(m,(0.235-0,0.125*G,0.40+Z),(0.262,0.122*G,0.135+Z*.35),0.078*LT,0.047*LT)
+    f=su(f,cap(m,(0.262,0.122*G,0.135+Z*.35),(0.268,0.122*G,0.06),0.047*LT,0.045*LT),0.03)
+    f=su(f,ell(m,(0.298,0.122*G,0.040),(0.078,0.056*LT,0.043)),0.035)
+    h=cap(m,(-0.365,0.118*G,0.36+Z),(-0.40,0.128*G,0.235+Z*.6),0.085*LT,0.058*LT)
+    h=su(h,cap(m,(-0.40,0.128*G,0.235+Z*.6),(-0.462,0.126*G,0.155+Z*.4),0.056*LT,0.043*LT),0.04)
+    h=su(h,cap(m,(-0.462,0.126*G,0.155+Z*.4),(-0.452,0.126*G,0.055),0.043*LT,0.042*LT),0.03)
+    h=su(h,ell(m,(-0.417,0.126*G,0.040),(0.078,0.056*LT,0.043)),0.035)
     d=np.minimum(f,h)
     for px in (0.298,-0.417):                               # toes
         for dy in (-0.018,0.018):
-            d=ss(d,cap(m,(px+.045,0.124*G+dy,0.055),(px+.10,0.124*G+dy,0.015),0.006,0.008),0.012)
+            d=ss(d,np.minimum(cap(m,(px+.046,0.124*G+dy,0.080),(px+.079,0.124*G+dy,0.052),0.004,0.007),cap(m,(px+.079,0.124*G+dy,0.052),(px+.082,0.124*G+dy,0.018),0.007,0.007)),0.012)
     return d
 def trunk(p):
     m=mir(p); Z=LZ
     d=cap(p,(-0.40-BL,0,0.475+Z),(-0.12,0,0.48+Z),0.185*G,0.180*G)
     d=su(d,cap(p,(-0.12,0,0.48+Z),(0.20,0,0.475+Z),0.182*G,0.208*G),0.10)
     d=su(d,ell(p,(0.30,0,0.465+Z),(0.165,0.185*G,0.205),ry=-18),0.10)            # chest
+    if K["belly"]: d=su(d,ell(p,(-0.07,0,0.400+Z),(0.29,0.205*G,0.165+0.040*K["belly"])),0.09); d=su(d,ell(p,(-0.40-BL,0,0.465+Z),(0.185,0.195*G,0.195+0.02*K["belly"])),0.08)
     d=su(d,ell(m,(-0.37,0.105*G,0.405+Z),(0.150,0.098,0.175),ry=12),0.07)        # thighs
     d=su(d,ell(m,(-0.505,0.066,0.42+Z),(0.090,0.080,0.130),ry=-8),0.05)          # fluffy pants
     d=su(d,ell(m,(0.205,0.118*G,0.42+Z),(0.105,0.078,0.150)),0.06)               # shoulders
@@ -98,18 +101,18 @@ def headf(p):
     d=su(d,cap(p,(0.095,0,-0.042),(0.150+0.115*MZ,0,-0.056),0.092,0.056,flat=0.93),0.065)
     d=su(d,ell(m,(0.145+0.105*MZ,0.030,-0.068),(0.052,0.040,0.036)),0.03)
     for a,b,rr in (((-0.030,0.140*CK,-0.045),(-0.085,0.188*CK,-0.075),.036),((-0.020,0.130*CK,-0.085),(-0.065,0.170*CK,-0.140),.036),((0.010,0.105*CK,-0.110),(-0.015,0.125*CK,-0.172),.034)):
-        b=tuple(x+(y-x)*.72 for x,y in zip(a,b)); d=su(d,cap(m,a,b,rr*1.08,.017),0.040)
+        b=tuple(x+(y-x)*(.55 if K["belly"] else .72) for x,y in zip(a,b)); d=su(d,cap(m,a,b,rr*1.08,.024 if K["belly"] else .017),0.060 if K["belly"] else 0.040)
     e,s=ear(earspace(m)); d=su(d,e*F(K["ear"]),0.04); d=ss(d,s*F(K["ear"]),0.014)
     if not K["closed"]: d=ss(d,ell(m,EYE,(0.030,0.031,0.028)),0.030)
-    q=rot(p-A(0.060,0,-0.085),1,5+9*K["mouth"])
-    d=su(d,cap(q,(0,0,-0.018),(0.085+0.105*MZ,0,-0.020),0.066,0.040,flat=0.84),0.035)
+    J=K["jaw"]; q=rot(p-A(0.060,0,-0.085+.012*(1-J)/.3),1,5+9*K["mouth"]*(J if J<1 else 1))
+    d=su(d,cap(q,(0,0,-0.018),(0.085+0.105*MZ-0.045*(1-J)/.3*.5,0,-0.018),0.066 if J==1 else .060,0.040*(J if J<1 else 1)**.6,flat=0.84),0.035)
     g,xr=gapf(p)
     d=ss(d,np.maximum(np.maximum(g-0.0015,-xr*0.6),np.abs(p[...,1])-0.100),0.012)
     return d
 EYE=(0.122,0.078,0.030)
 def tailf(p):
     Z=LZ
-    if K["tail"]=="nub": return ell(p,(-0.575-BL,0,0.575+Z),(0.062,0.050,0.050),ry=30)
+    if K["tail"]=="nub": return ell(p,(-0.575-BL-0.030*K["belly"],0,0.575+Z+0.030*K["belly"]),(0.066,0.054,0.054),ry=30)
     t=np.linspace(0,1,14); bx=(1-t)**2*-0.52+2*t*(1-t)*-0.80+t**2*-0.665; bz=(1-t)**2*0.56+2*t*(1-t)*0.62+t**2*0.93
     rr=0.045+0.040*np.sin(np.pi*np.minimum(t*1.02,1)**1.2)-0.030*t**5
     d=None
@@ -154,11 +157,11 @@ Z=LZ
 # body coat: darker saddle on the back, lighter to the sides
 up=sm(0.40+Z,0.66+Z,P[:,2])[:,None]; body=light*(1-up)+coat*up; body=body*(1-0.18*sm(0.60+Z,0.70+Z,P[:,2])[:,None])
 wb=np.maximum.reduce([mask(ell(P,(0.43,0,0.50+Z),(0.19,0.175,0.34),ry=-20)),mask(P[:,2]-(0.215+Z*.7)),mask(ell(P,(-0.05,0,0.27+Z),(0.62,0.125,0.09))),
-  mask(ell(m,(-0.60-BL,0.045,0.40+Z),(0.10,0.095,0.15))),mask(ell(P,(0.375,0,0.610+Z),(0.115,0.260,0.150),ry=-28)),
+  mask(ell(m,(-0.60-BL,0.045,0.40+Z),(0.10,0.095,0.15))),mask(ss(0.315-(P[:,0]+0.42*(P[:,2]-Z-0.50)),-((P[:,2]-Z-0.615)-1.25*(P[:,0]-0.30)),0.10)),
   mask(-(P[:,2]-(0.850+Z)))*(P[:,0]<-0.5) if K["tail"]!="nub" else 0*nz])[:,None]
 body=body*(1-wb)+white*wb
 hc=coat*(1-sm(-.02,-.13,h[:,2])[:,None])+light*sm(-.02,-.13,h[:,2])[:,None]
-wh=np.maximum.reduce([mask(ell(h,(0.170,0,-0.150),(0.150,0.105,0.070)),.016),mask(ell(h,(0.245,0,-0.080),(0.165,0.108,0.078)),.016),mask(ell(h,(0.150,0,0.070),(0.085,0.021,0.120)),.012),
+wh=np.maximum.reduce([mask(ell(h,(0.160,0,-0.145),(0.150,0.110,0.075)),.016),mask(ell(h,(0.245,0,-0.080),(0.165,0.108,0.078)),.016),mask(ell(h,(0.150,0,0.070),(0.085,0.021,0.120)),.012),
   mask(ell(hm,(0.085,0.090,-0.112),(0.135,0.095,0.068)),.02)])[:,None]
 hc=hc*(1-wh)+white*wh
 br=(0.60*mask(ell(hm,(0.122,0.062,0.084),(0.05,0.021,0.013),rx=-14),.008))[:,None]; hc=hc*(1-br)+white*br
@@ -211,7 +214,7 @@ area((2.6,-2.4,3.0),105,2.0,(1,.96,.90)); area((-2.4,-1.6,2.2),35,2); area((-1.5
 cd=bpy.data.cameras.new("c"); cam=bpy.data.objects.new("c",cd); sc.collection.objects.link(cam); sc.camera=cam; cd.type='ORTHO'
 sc.render.engine='CYCLES'; sc.cycles.samples=24 if FAST else 40; sc.cycles.use_denoising=True; sc.view_settings.view_transform='Standard'
 sc.render.resolution_x=760; sc.render.resolution_y=640
-views=[("side",-90,.12,1.85,(0.05,0,.58)),("q",-42,.18,1.62,(0.08,0,.58)),("face",-28,.10,.80,(0.55,0,.875+LZ))]
+views=[("side",-90,.12,1.85,(0.05,0,.58)),("q",-42,.18,1.62,(0.08,0,.58)),("face",-28,.10,.80,(0.55,0,.875+LZ)),("front",-6,.10,1.40,(0.1,0,.56))]
 for name,az,el,sz,t in views:
     a=math.radians(az); v=Vector((math.cos(a)*math.cos(el),math.sin(a)*math.cos(el),math.sin(el))); cd.ortho_scale=sz
     cam.location=Vector(t)+v*6; cam.rotation_euler=(-v).to_track_quat('-Z','Y').to_euler(); sc.render.filepath=f"{OUT}/{VAR}-{name}.png"; bpy.ops.render.render(write_still=True)
