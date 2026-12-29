@@ -8,13 +8,13 @@ final class ModelAsset {
     let data: ModelData
     let vertexBuffer: MTLBuffer
     let indexBuffer: MTLBuffer
-    var indexCount: Int { data.indices.count }
+    var indexCount: Int { data.index.indexCount }
 
     init(data: ModelData, device: MTLDevice) throws {
         guard let vertices = data.vertices.withUnsafeBytes({ raw in
                   raw.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: raw.count, options: .storageModeShared) }
               }),
-              let indices = data.indices.withUnsafeBytes({ raw in
+              let indices = data.indexBytes.withUnsafeBytes({ raw in
                   raw.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: raw.count, options: .storageModeShared) }
               })
         else { throw Pet.LoadError.gpuBuffers }

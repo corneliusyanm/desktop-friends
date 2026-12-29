@@ -211,7 +211,7 @@ def sit_pose(k, dip=0.0):
 def lie_pose(k, sploot=0.0):
     """Belly on the floor, front paws ahead. `sploot`: back legs stretched out behind, corgi style."""
     p = drop_to(k, 1.5, DROP["lie"] if sploot < .5 else DROP["sleep"], .0, hips=3, chest=2, neck=2, head=-2); up = math.sin(math.pi * min(max(k, 0), 1))
-    p.flat = k * (1 - sploot)
+    p.flat = k * (1 - sploot); p.elbows_up = .35 * k if S.TALL > 0 else 0                # long legs: elbows out, not through the floor
     for s, y in SIDES:
         p.put_paw(f"FrontPaw.{s}", x=(.150 + 1.1 * S.TALL) * k, y=-y * .010 * k, z=.015 * up); p.put_paw(f"BackPaw.{s}", x=(.13 + .9 * S.TALL - (.30 + 1.6 * S.TALL) * sploot) * k, y=y * (.045 + .25 * S.TALL + .02 * sploot) * k, z=.015 * up + .010 * sploot, pitch=-150 * sploot * k)
     p.scale("Belly", y=1 + .07 * k, z=1 - .06 * k); p.scale("Body", y=1 + .03 * k); p.turn("Tail", pitch=-8 * k); return p
@@ -245,7 +245,7 @@ def sit_to_lie(t):
     u = t / .9; k = ease(u / .92); a, b = sit_pose(1 - k), lie_pose(k); p = Pose()
     for q, w in ((a, 1 - k), (b, k)):
         p.off += q.off * w
-    p.rot = [slerp(x, y, k) for x, y in zip(sit_pose(1.0).rot, lie_pose(1.0).rot)]; A, B = sit_pose(1.0), lie_pose(1.0); p.off = A.off * (1 - k) + B.off * k; p.size = A.size * (1 - k) + B.size * k; p.flat = 1.0
+    p.rot = [slerp(x, y, k) for x, y in zip(sit_pose(1.0).rot, lie_pose(1.0).rot)]; A, B = sit_pose(1.0), lie_pose(1.0); p.off = A.off * (1 - k) + B.off * k; p.size = A.size * (1 - k) + B.size * k; p.flat = 1.0; p.elbows_up = B.elbows_up * k
     for n in p.paw: p.paw[n] = (A.paw[n][0] * (1 - k) + B.paw[n][0] * k + (0, 0, .018 * bump(u, .45 if n.endswith("L") else .62, .5) if n[0] == "F" else 0), 0.0)
     p.turn("Head", pitch=-7 * bump(u, .85, .3)); p.face(open_=REST_OPEN, squint=.2); return p
 def lie_up(t):
@@ -294,12 +294,14 @@ def happy(t):
     p.face(open_=1, tongue=1, joy=1.0, ears=-1.0, pant=.8 * s(.3)); return p
 
 HELD = 2.4
-def held(t):
+def held(t, smiling=False):
     """Hangs in the air, a bit surprised, paddling slowly."""
     p = Pose(); p.hang = 1.0; p.turn("Body", pitch=24); p.turn("Hips", pitch=12); p.turn("Neck", pitch=-8); p.turn("Head", pitch=-10, roll=4 * wave(t, HELD)); p.move("Belly", z=-.012)
     for f, x, sw in (("Front", -.02, .030), ("Back", -.03, .036)):
         for n, k in (("L", 0), ("R", .5)): a = TAU * (t / 1.2 - k - (.25 if f == "Back" else 0)); p.put_paw(f"{f}Paw.{n}", x=x + sw * math.sin(a), z=-.035 + .012 * math.cos(a), pitch=-28 + 10 * math.sin(a))
-    p.face(open_=0, squint=0, blink=blinks(t, 1.7), ears=-.5); p.turn("Tail", pitch=-14); return p
+    if smiling: p.face(open_=.9, tongue=1, squint=.3, pant=.8 * wave(t, .4), blink=blinks(t, 1.7))
+    else: p.face(open_=0, squint=0, blink=blinks(t, 1.7), ears=-.5)
+    p.turn("Tail", pitch=-14); return p
 def falling(t):
     p = Pose(); p.hang = 1.0; p.turn("Body", pitch=3)
     for f, x in (("Front", .07), ("Back", -.07)):
@@ -390,7 +392,27 @@ def curl_pose(k):
     p.scale("Tail", x=1 - .10 * e, z=1 - .10 * e); p.turn("Tail", pitch=-34 * e, yaw=24 * e, roll=-30 * e); p.scale("Belly", y=1, z=1); return p
 CURL_DROP = 0.0
 
-STYLES = {"shiba": dict(Walk=(shiba_trot, 4 * STEP, True), Idle=(shiba_idle, IDLE, True), LookAround=(shiba_side_eye, LOOK, True), Happy=(shiba_happy, 2.4, True), Held=(shiba_held, 3.2, True), Groom=(groom, GROOM, True))}
+# --- The Golden's own ways: everybody's friend.
+def golden_idle(t):
+    """Pants happily most of the time, looks around for someone to love, tilts its head."""
+    p = Pose(); pant = hold(t, .8, 8.2, .45); side = steps(t, [(0.4, 1), (4.6, -.8), (9.4, .1)], IDLE, 1.1); breathe(p, t, 3.0)
+    p.move("Body", y=.012 * side, z=-.004); p.turn("Body", roll=-1.4 * side); p.turn("Hips", roll=2.0 * side, yaw=2.5 * wave(t, .75) * pant); p.turn("Chest", yaw=-1.0 * side)
+    look = steps(t, [(0.6, 12), (3.0, -10), (5.4, 9), (8.4, 0)], IDLE, .28); p.turn("Neck", yaw=.4 * look, pitch=2 * pant); p.turn("Head", yaw=.6 * look, pitch=4 * pant)
+    happy_pant(p, t, pant, tilt=16 * hold(t, 8.7, 11.2, .32), squint=.18 + .20 * pant, blink=blinks(t, .65, 3.05, 5.45, 8.45, 11.4), ears=.7 * hold(t, 8.5, 11.2, .2)); return p
+
+PAW = 4.0
+def give_paw(t):
+    """Sits and offers you a paw, with a little wave."""
+    p = sit_pose(1.0); breathe(p, t, 2.0); on = hold(t, .35, 3.5, .30); w = math.sin(TAU * t * 1.6) * on; beat = wave(t, 1 / 3.0) * on
+    p.put_paw("FrontPaw.R", x=.255 * on, y=-.01 * on, z=(.315 + .030 * w) * on, pitch=(6 + 12 * w) * on); p.turn("Chest", roll=3 * on, pitch=2 * on); p.move("Body", y=.010 * on)
+    p.turn("Neck", pitch=3 * on); p.turn("Head", pitch=4 * on, roll=9 * on); p.face(open_=on, tongue=on, squint=.2 + .25 * on, pant=beat, ears=.4 * on, blink=blinks(t, .3, 3.7)); return p
+
+def golden_held(t):
+    """Does not mind at all: hangs there, smiling."""
+    return held(t, smiling=True)
+
+STYLES = {"golden": dict(Idle=(golden_idle, IDLE, True), Held=(golden_held, HELD, True), GivePaw=(give_paw, PAW, True)),
+          "shiba": dict(Walk=(shiba_trot, 4 * STEP, True), Idle=(shiba_idle, IDLE, True), LookAround=(shiba_side_eye, LOOK, True), Happy=(shiba_happy, 2.4, True), Held=(shiba_held, 3.2, True), Groom=(groom, GROOM, True))}
 if S.B["STYLE"] == "shiba": sleep_pose = curl_pose
 
 # Lower each resting pose until the body just touches the floor.
@@ -418,8 +440,10 @@ def follow(poses, loop):
                 out[i] = d; g = f[(i + 1) % n] if loop else f[min(i + 1, n - 1)]
                 for q in range(sub): h = dt / sub; e = f[i] + (g - f[i]) * q / sub; v += (e - w * w * d - 2 * damp * w * v) * h; d = d + v * h
         return out
+    drop = S.B.get("EAR_DROP")                                 # hanging ears swing slower and wider
     for s, k in SIDES:
-        up = REST[N[f"Ear.{s}"]] - REST[N["Head"]] + (0, k * .04, .19); d = np.clip(spring(pull("Head", up), 4.6, .22) * .8 / .19, -.45, .45)
+        up = REST[N[f"Ear.{s}"]] - REST[N["Head"]] + ((0, k * .06, -.20) if drop else (0, k * .04, .19))
+        d = np.clip(spring(pull("Head", up), 2.9 if drop else 4.6, .20 if drop else .22) * (-.9 if drop else .8) / .19, -.6 if drop else -.45, .6 if drop else .45)
         for p, (x, y, _) in zip(poses, d): p.turn(f"Ear.{s}", pitch=-math.degrees(x), roll=-math.degrees(y))
     d = np.clip(spring(pull("Body", np.array([-.02, 0, -.15])), 4.2, .28), -.022, .022)
     for p, v in zip(poses, d): p.move("Belly", *(v * (.4, 1, 1)))
@@ -462,7 +486,7 @@ for name, fn, length, loop in CLIPS:
     clips.append(dict(name=name, start=at / FPS, end=(at + n) / FPS, frames=n + 1)); frames += rows; at += n + 1
 P, NN = D["P"] @ Y.T, D["N"] @ Y.T; C = np.clip(D["C"], 0, 1); srgb = np.where(C <= .0031308, C * 12.92, 1.055 * C**(1 / 2.4) - .055)
 nv = len(P); v = np.zeros(nv, dtype=[("p", "<3f4"), ("n", "<3f4"), ("w", "<4f4"), ("j", "<4u2"), ("m", "<u2", 2), ("c", "u1", 4)])
-v["p"], v["n"], v["w"], v["j"] = P, NN, D["W"], D["J"]; v["c"][:, :3] = np.round(srgb * 255); v["c"][:, 3] = np.clip(D["G"], 0, 1) * 255
+v["p"], v["n"], v["w"], v["j"] = P, NN, D["W"], D["J"]; v["c"][:, :3] = np.round(srgb * 255); v["c"][:, 3] = np.clip(D["G"], 0, 1) * 255; v["m"][:, 0] = D["M"]                 # 1: long hair, 2: inside of the mouth
 bind = []
 for i in range(len(N)): t = -(Y @ REST[i]); bind += [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, *t, 1]
 os.makedirs(out_dir, exist_ok=True); T = D["T"].astype("<u4").ravel()
@@ -470,6 +494,6 @@ with open(f"{out_dir}/model.bin", "wb") as f:
     f.write(b"DFM2" + struct.pack("<5I", nv, len(T), len(N), len(frames), v.dtype.itemsize)); f.write(v.tobytes()); f.write(T.tobytes())
     f.write(np.array(bind, "<f4").tobytes()); f.write(np.array(frames[0], "<f4").tobytes()); f.write(np.array(frames, "<f4").tobytes())
 json.dump(dict(format="desktop-friends-model", version=2, fps=FPS, frameCount=len(frames), timelineDuration=len(frames) / FPS, vertexCount=nv, indexCount=len(T), triangles=len(T) // 3,
-               bounds=dict(min=[float(x) for x in P.min(0)], max=[float(x) for x in P.max(0)]), materials=[dict(name="Paint", color="#FFFFFF")],
+               bounds=dict(min=[float(x) for x in P.min(0)], max=[float(x) for x in P.max(0)]), materials=[dict(name="Paint", color="#FFFFFF"), dict(name="Hair", color="#FFFFFF"), dict(name="Mouth", color="#FFFFFF")],
                joints=S.NAMES, parents=S.PARENTS, clips=clips), open(f"{out_dir}/model.json", "w"), indent=1)
 print("wrote", out_dir, "frames", len(frames), "stride", v.dtype.itemsize, "drops", {k: round(v, 3) for k, v in DROP.items()})

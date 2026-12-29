@@ -156,8 +156,7 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   out while running and happy (owner's choice).
 - Second one: a slim black and tan Shiba (`Resources/Pets/shiba`, in the app since 2026-12-29).
   Same bones and movements; `breeds.py` sets its step length and sitting angle, and `TALL` (how
-  much longer its legs are than the Corgi's) moves paws and nose where needed. The Golden still
-  uses the old Quaternius model.
+  much longer its legs are than the Corgi's) moves paws and nose where needed. 
 - Shiba look comes from the owner's photos: black almost everywhere, light color only on the muzzle
   sides, cheek edges, throat and two chest patches, tan lower legs, lean body, sturdy legs and
   paws. When it sits or lies, the back feet lie flat up to the heel (`flat`, `HEEL` in breeds.py);
@@ -165,7 +164,14 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
 - Breeds move differently: `STYLES` in `motion.py` replaces clips per breed. The Shiba trots
   (diagonal pairs), folds its ears out sideways when happy ("airplane ears"), gives side-eye, pants
   little, complains when held, sleeps curled up, and sometimes cleans a paw like a cat when it sits
-  (`personality.grooming`, state `groom`).
+  (`personality.sitHabit`, state `sitHabit`).
+- Third one: the Golden (`Resources/Pets/golden`, since 2026-12-29). Big tufts are in the shape
+  (`feathers`), the fine combed hair is drawn per pixel by the shader (`hairStrands`), which costs no
+  memory. Sculpted strands looked like wrinkled skin and belly tufts like teats: do not retry that.
+  Material 1 is "Hair" (paint alpha = hair length), 2 is "Mouth" (no edge light). Hanging ears swing
+  on slower springs. It pants most of the time, offers a paw when it sits, and likes being held.
+- The old Quaternius model is not used by any dog now. It stays in the repo for the model tests, and
+  `bundle.sh` leaves it out of the app. Procedural poses (`poses`) still work but no pet uses them.
 - Face bones: `Jaw`, `Tongue1/2`, `LidTop`, `LidLow` per eye (blink closes the top lid, a happy
   squint raises the low one, `joy` closes the eyes in an upward curve), `Ear.L/R`. Color is painted per vertex, alpha is gloss (eyes, nose).
 - Model format is now DFM2: 56 bytes per vertex, the last 4 are painted color and gloss.
@@ -177,9 +183,9 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   walking 2.5% CPU, idle 1.4%, running 2.4%, sleeping 0.6%, 199 to 202 MB (old dogs in the same
   setup: 192 to 196 MB). Memory is right at the 200 MB budget, so watch it when more own models
   are added.
-- Live check with new Shiba, new Corgi and old Golden, laptop screen only: 187 MB, 1.4% CPU walking.
-  Two displays not measured with this mix yet (a second display added about 10 MB before).
-  Movement frames are kept in half precision to save memory.
+- Live check with all three own dogs, laptop screen only: 193 MB, 2.9% CPU walking, 1.7% idle.
+  Two displays not measured with this mix yet; expect 200 to 203 MB, right at the budget.
+  Model files are memory mapped: vertices, triangles and frames are read from the file, not copied.
 - `personality.bounce` must stay 0 for our own dogs: it lifts the whole dog, paws included.
 - To measure without touching the owner's settings or stats, run the optimized binary with
   `CFFIXED_USER_HOME=<temp folder>` and a settings.json that turns the watcher off.

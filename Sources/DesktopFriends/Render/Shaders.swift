@@ -31,7 +31,34 @@ enum Shaders {
         float3 normal;
         float3 color;
         float gloss;     // 0 fur, 1 wet and shiny (eyes, nose)
+        float dull;      // 1 inside the mouth: no edge light there
+        float hair;      // 0 smooth, 1 long hair (only for the "Hair" material)
+        float3 rest;     // position and normal in the standing pose, so hair sticks to the skin
+        float3 restNormal;
     };
+
+    float hash31(float3 p) {
+        p = fract(p * 0.1031);
+        p += dot(p, p.zyx + 31.32);
+        return fract((p.x + p.y) * p.z);
+    }
+
+    float noise3(float3 p) {
+        float3 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(hash31(i), hash31(i + float3(1, 0, 0)), f.x), mix(hash31(i + float3(0, 1, 0)), hash31(i + float3(1, 1, 0)), f.x), f.y),
+                   mix(mix(hash31(i + float3(0, 0, 1)), hash31(i + float3(1, 0, 1)), f.x), mix(hash31(i + float3(0, 1, 1)), hash31(i + float3(1, 1, 1)), f.x), f.y), f.z);
+    }
+
+    // Long combed hair: noise stretched along the way the hair lies (`along`), 0...1. A slow
+    // wave bends the strands.
+    float hairStrands(float3 p, float3 along) {
+        float3 side = normalize(cross(along, float3(0.13, 0.21, 0.97)));
+        float3 other = cross(along, side);
+        float wave = (noise3(p * 5.0) - 0.5) * 0.09;
+        float3 q = float3(dot(p, along), dot(p, side) + wave, dot(p, other) + wave);
+        return noise3(q * float3(7.0, 52.0, 52.0)) * 0.6 + noise3(q * float3(12.0, 118.0, 118.0) + 7.7) * 0.4;
+    }
 
     // GPU skinning: blend up to four joint matrices per vertex.
     vertex VertexOut pet_vertex(VertexIn in [[stage_in]],
@@ -53,7 +80,12 @@ enum Shaders {
         out.normal = (model * (skin * float4(in.normal, 0.0))).xyz;
         float3 paint = in.paint.rgb * (in.paint.rgb * (in.paint.rgb * 0.305306011 + 0.682171111) + 0.012522878);
         out.color = colors[min(uint(in.material), 15u)].rgb * paint;
-        out.gloss = in.paint.a;
+        bool hairy = in.material == 1;     // material 1 is "Hair": the paint's alpha is the hair length
+        out.gloss = hairy ? 0.0 : in.paint.a;
+        out.hair = hairy ? in.paint.a : 0.0;
+        out.dull = in.material == 2 ? 1.0 : 0.0;
+        out.rest = in.position;
+        out.restNormal = in.normal;
         return out;
     }
 
@@ -61,6 +93,15 @@ enum Shaders {
     fragment float4 pet_fragment(VertexOut in [[stage_in]],
                                  constant FrameUniforms &frame [[buffer(1)]]) {
         float3 n = normalize(in.normal);
+        float3 base = in.color;
+        if (in.hair > 0.01) {
+            // Down and back on the sides, straight back on top and under the belly.
+            float top = smoothstep(0.45, 0.85, abs(normalize(in.restNormal).y));
+            float s = mix(hairStrands(in.rest, normalize(float3(-0.42, -0.90, 0.0))), hairStrands(in.rest, normalize(float3(-1.0, -0.12, 0.0))), top);
+            float k = (s - 0.5) * in.hair;
+            base *= 1.0 + k * 0.95;
+            n = normalize(n + float3(0.0, 1.0, 0.0) * k * 0.55);   // tips catch the light
+        }
         float3 l = normalize(frame.lightDirection.xyz);
         float3 v = -normalize(frame.cameraForward.xyz);
         float wrap = saturate(dot(n, l) * 0.5 + 0.5);
@@ -68,10 +109,10 @@ enum Shaders {
         float3 ambient = mix(frame.groundColor.rgb, frame.skyColor.rgb, saturate(n.y * 0.5 + 0.5));
         // Rim light on edges only, not on surfaces that face away (the inside of the mouth).
         float facing = dot(n, v);
-        float rim = pow(1.0 - saturate(facing), frame.rim.w) * saturate((facing + 0.25) * 4.0);
+        float rim = pow(1.0 - saturate(facing), frame.rim.w) * saturate((facing + 0.25) * 4.0) * (1.0 - in.dull);
         float3 h = normalize(l + v);
         float sheen = pow(saturate(dot(n, h)), frame.specular.y) * frame.specular.x;
-        float3 color = in.color * (ambient + frame.keyColor.rgb * diffuse) + frame.rim.rgb * rim * (1.0 - 0.6 * in.gloss) + sheen;
+        float3 color = base * (ambient + frame.keyColor.rgb * diffuse) + frame.rim.rgb * rim * (1.0 - 0.6 * in.gloss) + sheen * (1.0 - in.dull);
         color += pow(saturate(dot(n, h)), 90.0) * 0.5 * in.gloss;
         return float4(color, 1.0);
     }

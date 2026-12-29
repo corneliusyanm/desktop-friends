@@ -9,7 +9,7 @@
  "triangles": 28716,
  "bounds": {
   "min": [
-   -0.6130291819572449,
+   -0.6150732040405273,
    -0.006558351218700409,
    -0.28191959857940674
   ],
@@ -22,6 +22,14 @@
  "materials": [
   {
    "name": "Paint",
+   "color": "#FFFFFF"
+  },
+  {
+   "name": "Hair",
+   "color": "#FFFFFF"
+  },
+  {
+   "name": "Mouth",
    "color": "#FFFFFF"
   }
  ],

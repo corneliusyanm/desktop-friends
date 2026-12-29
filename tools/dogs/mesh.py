@@ -57,7 +57,7 @@ one = lambda n, name: np.eye(len(S.NAMES))[[S.NAMES.index(name)] * n]
 flat = lambda n, hexc: np.tile(S.lin(hexc), (n, 1))
 
 # Skin
-P, Q = grid_mesh(S.skin, [-0.80, -0.42, -0.04], [0.95, 0.42, 1.20 + max(S.TALL, 0)], 0.0042)
+P, Q = grid_mesh(S.skin, [S.B.get("BACK", -0.80), -0.42, -0.04], [0.95, 0.42, 1.20 + max(S.TALL, 0)], 0.0042)
 P = P.astype(F); h = S.hs(P); hm = S.mir(h)
 inhead = 1 - S.sm(-.03, .05, S.head(h) * S.HEAD - S.body(P))
 g, xr, _ = S.mouth(h); o, a = S.eye_opening(hm)
@@ -68,7 +68,8 @@ np.maximum.at(change, e[:, 0], np.abs(C[e[:, 0]] - C[e[:, 1]]).max(1)); np.maxim
 edge = S.sm(.008, .045, change)
 P, T = decimate(P, Q, TRIS, np.clip(0.30 * inhead + detail * inhead + 0.55 * edge, 0, 1))
 W = S.face_weights(P, smooth(S.body_weights(P), T, len(P), S.B.get("SOFT", 6)))
-parts.append((P, T, normals(S.skin, P), S.paint(P), np.zeros(len(P)), W))
+hairy = bool(S.B.get("FUR"))                 # long hair: the last number is its length instead of the gloss
+parts.append((P, T, normals(S.skin, P), S.paint(P), np.where(S.in_mouth(P), 0, S.hair_length(P)) if hairy else np.zeros(len(P)), W)); wet = S.in_mouth(P)
 
 # Tongue: the tip has its own bone
 c = S.from_head(S.MUZZLE_TIP, 0, -0.13)
@@ -117,5 +118,5 @@ n = 0; idx = []
 for p in parts: idx.append(p[1] + n); n += len(p[0])
 cat = lambda i: np.concatenate([p[i] for p in parts])
 W = cat(5); order = np.argsort(-W, axis=1)[:, :4]; w4 = np.take_along_axis(W, order, 1); w4 /= w4.sum(1, keepdims=True)
-np.savez(out, P=cat(0), T=np.concatenate(idx), N=cat(2), C=cat(3), G=cat(4), J=order, W=w4)
+np.savez(out, M=np.concatenate([np.where(wet, 2, 1 if hairy else 0), np.zeros(n - len(wet), int)]), P=cat(0), T=np.concatenate(idx), N=cat(2), C=cat(3), G=cat(4), J=order, W=w4)
 print("vertices", n, "triangles", sum(len(p[1]) for p in parts), [len(p[1]) for p in parts][:3])

@@ -23,6 +23,14 @@
   {
    "name": "Paint",
    "color": "#FFFFFF"
+  },
+  {
+   "name": "Hair",
+   "color": "#FFFFFF"
+  },
+  {
+   "name": "Mouth",
+   "color": "#FFFFFF"
   }
  ],
  "joints": [

@@ -15,8 +15,9 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/DesktopFriends" "$APP/Contents/MacOS/DesktopFriends"
 cp "$ROOT/Support/Info.plist" "$APP/Contents/Info.plist"
-# Only the app's own data: pet definitions and converted models.
-rsync -a --delete --exclude '.DS_Store' "$ROOT/Resources/" "$APP/Contents/Resources/"
+# Only the app's own data: pet definitions and models. The old Quaternius model is no longer used
+# by any dog; it stays in the repo for tests only.
+rsync -a --delete --exclude '.DS_Store' --exclude 'quaternius-*' "$ROOT/Resources/" "$APP/Contents/Resources/"
 
 # Local development signing only. No notarization.
 # If a self-signed certificate named "Desktop Friends Dev" exists in the login keychain, use

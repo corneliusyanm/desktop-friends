@@ -12,7 +12,7 @@
         "sit": "SitUp",
         "lie": "LieUp",
         "sleep": "LieUp",
-        "groom": "SitUp"
+        "sitHabit": "SitUp"
       }
     },
     "lookAround": {
@@ -37,7 +37,7 @@
       "introAfter": {
         "sit": "SitToLie",
         "sleep": "WakeUp",
-        "groom": "SitToLie"
+        "sitHabit": "SitToLie"
       }
     },
     "sleep": {
@@ -71,7 +71,7 @@
       "clip": "Land",
       "loop": false
     },
-    "groom": {
+    "sitHabit": {
       "clip": "Groom",
       "intro": "SitDown"
     }
@@ -123,7 +123,7 @@
     "affection": 0.1,
     "bounce": 0.0,
     "drama": 1.7,
-    "grooming": 0.35
+    "sitHabit": 0.35
   },
   "sounds": {
     "bark": "bark-shiba.wav"

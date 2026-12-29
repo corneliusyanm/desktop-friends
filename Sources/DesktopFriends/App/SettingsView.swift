@@ -148,7 +148,7 @@ private struct GeneralSettings: View {
                     Text(error).font(.caption).foregroundStyle(.red)
                 }
             } footer: {
-                Text("Corgi and Shiba made for this app. Golden model and animations by Quaternius (quaternius.com), CC0.")
+                Text("All three dogs were made for this app.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

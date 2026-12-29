@@ -16,19 +16,11 @@ struct PetDefinitionTests {
             .sorted()
     }
 
-    @Test func petsThatGroomHaveTheMove() throws {
+    @Test func petsWithASitHabitHaveTheMove() throws {
         for id in try Self.petIDs() {
             let pet = try PetDefinition.load(from: Self.resources.appending(path: "Pets/\(id)/pet.json"))
-            if pet.personality.grooming > 0 { #expect(pet.states["groom"] != nil, "\(id)") }
+            if pet.personality.sitHabit > 0 { #expect(pet.states["sitHabit"] != nil, "\(id)") }
         }
-    }
-
-    /// The Golden still uses the old model with procedural poses.
-    @Test func goldenUsesProceduralPoses() throws {
-        let pet = try PetDefinition.load(from: Self.resources.appending(path: "Pets/golden/pet.json"))
-        #expect(pet.states["sit"]?.pose == "sit")
-        #expect(pet.poses["sit"] != nil)
-        #expect(pet.bones.tail == ["Tail1", "Tail2", "Tail3"])
     }
 
     @Test func shibaParses() throws {

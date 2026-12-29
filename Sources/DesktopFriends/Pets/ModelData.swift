@@ -10,13 +10,16 @@ struct ModelData: Sendable {
     let index: ModelIndex
     /// Raw interleaved vertices, `vertexStride` bytes each.
     let vertices: Data
-    let indices: [UInt32]
+    /// Triangle corners, UInt32 each.
+    let indexBytes: Data
+    var indices: [UInt32] {
+        indexBytes.withUnsafeBytes { raw in (0..<(raw.count / 4)).map { raw.loadUnaligned(fromByteOffset: $0 * 4, as: UInt32.self) } }
+    }
     let inverseBind: [simd_float4x4]
     let restPose: [JointPose]
-    /// Every joint's pose in every frame, 10 numbers each (translation, rotation xyzw, scale).
-    /// Half precision: this is the biggest thing we keep in memory, and at the size dogs are
-    /// drawn the rounding is about a twentieth of a point.
-    let frames: [Float16]
+    /// Every joint's pose in every frame: 10 Floats each (translation, rotation xyzw, scale).
+    /// Like the vertices this is a view into the mapped file, not a copy, so it costs no memory.
+    private let frameBytes: Data
     /// Joints that skin at least one vertex (helper joints like IK targets are left out).
     let skinningJoints: [Int]
     /// Hit shape: one capsule per joint that moves vertices, fitted to those vertices and stored
@@ -60,12 +63,10 @@ struct ModelData: Sendable {
         guard data.count == expected else { throw LoadError.badSize(expected: expected, actual: data.count) }
 
         var offset = 24
-        vertices = data.subdata(in: offset..<(offset + vertexBytes))
+        vertices = data[(data.startIndex + offset)..<(data.startIndex + offset + vertexBytes)]
         offset += vertexBytes
 
-        indices = data.withUnsafeBytes { raw in
-            (0..<indexCount).map { raw.loadUnaligned(fromByteOffset: offset + $0 * 4, as: UInt32.self) }
-        }
+        indexBytes = data[(data.startIndex + offset)..<(data.startIndex + offset + indexCount * 4)]
         offset += indexCount * 4
 
         let floats: (Int, Int) -> [Float] = { start, count in
@@ -101,14 +102,7 @@ struct ModelData: Sendable {
         }
         restPose = poses(at: offset, count: jointCount)
         offset += jointCount * 40
-        frames = data.withUnsafeBytes { raw in
-            [Float16](unsafeUninitializedCapacity: frameCount * jointCount * 10) { buffer, filled in
-                for i in 0..<(frameCount * jointCount * 10) {
-                    (buffer.baseAddress! + i).initialize(to: Float16(raw.loadUnaligned(fromByteOffset: offset + i * 4, as: Float.self)))
-                }
-                filled = frameCount * jointCount * 10
-            }
-        }
+        frameBytes = data[(data.startIndex + offset)...]
 
         // Which joints actually move vertices (weights at byte 24, joint numbers at byte 40).
         var used = Set<Int>()
@@ -189,11 +183,13 @@ struct ModelData: Sendable {
 
     /// Pose of one joint at a timeline frame.
     func pose(frame f: Int, joint j: Int) -> JointPose {
-        let i = (f * jointCount + j) * 10
-        func v(_ k: Int) -> Float { Float(frames[i + k]) }
-        return JointPose(translation: SIMD3(v(0), v(1), v(2)),
-                         rotation: simd_normalize(simd_quatf(ix: v(3), iy: v(4), iz: v(5), r: v(6))),
-                         scale: SIMD3(v(7), v(8), v(9)))
+        let start = (f * jointCount + j) * 40
+        return frameBytes.withUnsafeBytes { raw in
+            func v(_ k: Int) -> Float { raw.loadUnaligned(fromByteOffset: start + k * 4, as: Float.self) }
+            return JointPose(translation: SIMD3(v(0), v(1), v(2)),
+                             rotation: simd_normalize(simd_quatf(ix: v(3), iy: v(4), iz: v(5), r: v(6))),
+                             scale: SIMD3(v(7), v(8), v(9)))
+        }
     }
 
     /// Pose of every joint at a timeline frame.
