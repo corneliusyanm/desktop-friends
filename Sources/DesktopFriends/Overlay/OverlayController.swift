@@ -86,6 +86,11 @@ final class OverlayController {
         }
     }
 
+    /// Index of the screen a global point is on (nil in a gap between screens).
+    nonisolated static func screenIndex(at point: NSPoint, among frames: [NSRect]) -> Int? {
+        frames.firstIndex { NSMouseInRect(point, $0, false) }
+    }
+
     /// The x on another strip (meters from its center) that shows the same spot on the
     /// desktop as `x` on this strip. Strips are centered on x = 0.
     nonisolated static func transferX(_ x: Float, from: NSRect, to: NSRect, pointsPerMeter: Float) -> Float {
@@ -113,6 +118,7 @@ final class OverlayController {
                                           visibleTop: screen.visibleFrame.maxY, device: device)
                     strip.contextProvider = { [weak self] strip in self?.context(for: strip) ?? DogContext(walkable: -1...1) }
                     strip.onDogLeft = { [weak self] dog, strip, right in self?.move(dog, from: strip, towardRight: right) }
+                    strip.onCarry = { [weak self] dog, mouse in self?.carry(dog, to: mouse) }
                     strip.setVisible(visible)
                     strips[id] = strip
                 } catch {
@@ -167,6 +173,24 @@ final class OverlayController {
         dog.shift(by: newX - dog.behavior.x)
         to.add(dog)
         debugLog("\(dog.pet.definition.id) walked to the display on the \(towardRight ? "right" : "left")")
+    }
+
+    /// Moves a held dog to the display under the cursor. Works for any arrangement (side by
+    /// side or stacked). Returns the strip the dog is on afterwards.
+    private func carry(_ dog: DogController, to mouse: NSPoint) -> Strip? {
+        let all = Array(strips.values)
+        let from = all.first { $0.dogs.contains { $0 === dog } }
+        guard let to = Self.screenIndex(at: mouse, among: all.map(\.screenFrame)).map({ all[$0] }), to !== from else { return from }
+        from?.remove(dog)
+        to.add(dog)
+        debugLog("\(dog.pet.definition.id) carried to another display")
+        return to
+    }
+
+    /// Where treats and balls land: the main display, or another one if no dog is there.
+    private var playStrip: Strip? {
+        guard let main = mainStrip, main.dogs.isEmpty else { return mainStrip }
+        return strips.values.first { !$0.dogs.isEmpty } ?? main
     }
 
     private static var hourCache: (hour: Double, checked: Date) = (12, .distantPast)
@@ -283,7 +307,7 @@ final class OverlayController {
 
     /// A treat lands near the cursor (or the middle); the nearest dog runs to it.
     func giveTreat() {
-        guard let strip = mainStrip else { return }
+        guard let strip = playStrip else { return }
         let context = strip.context
         let spot = Float.random(in: context.walkable.lowerBound * 0.5...context.walkable.upperBound * 0.5)
         if let dog = strip.dogs.min(by: { abs($0.behavior.x - spot) < abs($1.behavior.x - spot) }) {
@@ -295,7 +319,7 @@ final class OverlayController {
 
     /// A ball lands somewhere on the main strip; every dog chases it.
     func throwBall() {
-        guard let strip = mainStrip else { return }
+        guard let strip = playStrip else { return }
         let context = strip.context
         let spot = Float.random(in: context.walkable.lowerBound * 0.8...context.walkable.upperBound * 0.8)
         strip.renderer.dropProp(atX: spot, treat: false)

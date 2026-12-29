@@ -57,6 +57,15 @@ struct OverlayGeometryTests {
         #expect(OverlayController.neighbor(of: Self.laptop, among: [Self.laptop, above], towardRight: false) == nil)
     }
 
+    @Test func aHeldDogGoesToTheDisplayUnderTheCursor() {
+        let above = NSRect(x: -1800, y: 982, width: 5120, height: 1440)
+        let frames = [Self.laptop, above]
+        #expect(OverlayController.screenIndex(at: NSPoint(x: 700, y: 500), among: frames) == 0)
+        #expect(OverlayController.screenIndex(at: NSPoint(x: 700, y: 1100), among: frames) == 1)
+        #expect(OverlayController.screenIndex(at: NSPoint(x: 700, y: 990), among: frames) == 1)
+        #expect(OverlayController.screenIndex(at: NSPoint(x: -300, y: 500), among: frames) == nil)  // beside the laptop
+    }
+
     @MainActor
     @Test func settingsRoundTripAndOldFilesLoad() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "df-settings-\(UUID().uuidString)")

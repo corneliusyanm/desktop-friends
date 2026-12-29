@@ -140,6 +140,13 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   point is one stroke: `.petted`, a heart, happiness up), pulling up 14 pt (or 40 pt while
   petting) picks the dog up. While a dog is held or falling the panel grows to the top of the
   screen (bottom edge fixed, so world positions do not move), then shrinks back.
+- **Carrying to another display.** The strip where the mouse went down gets all events until the
+  button goes up. It asks `OverlayController.carry` which display is under the cursor; the dog is
+  handed to that strip, which grows and holds it. Works for side by side and stacked displays.
+  Walking across still needs displays side by side. Treats and balls land on the main display,
+  or on another one if no dog is on the main one (`playStrip`).
+- **Overlap.** Each pet draws in its own depth slice (`Pet.drawOrder`, sorted in
+  `StripRenderer`), so one dog is fully in front of another. A picked up dog comes to the front.
 - **Cursor.** Open and closed hand are set both directly and from `cursorUpdate` (tracking area
   with `.activeAlways`). Not confirmed on a real screen yet (status item 10a); macOS may ignore
   cursor changes from an app that is not active.
@@ -240,11 +247,10 @@ about 0.07 ms of CPU per frame (RealityKit: 0.55 ms), and three dogs cost about 
 
 ## Known rough edges
 
-- No sound files yet (status item 8); barks are silent.
-- Untested on a real screen by the author: hand cursor, petting and dragging feel, a real
-  browser distraction, walking between displays (status item 10).
+- Barks are CC0 Freesound previews, set to one loudness with `tools/normalize_sound.py`.
+- Owner tested on 2026-12-29: barks, petting, dragging, a real browser distraction. Not tested
+  yet: dogs walking between displays that are side by side.
 - Corgi legs are not really shorter (whole-body stretch). Needs a mesh edit in Blender.
-- A held dog cannot be carried to another display.
 - Treats and balls are plain colored balls; nothing is carried.
 - Settings lists are plain text, one entry per line (plus a menu to add a running app).
 - Opening the Settings window adds memory while it is open (not measured against the budget).

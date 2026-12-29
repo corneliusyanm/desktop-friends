@@ -17,6 +17,9 @@ final class Strip: NSObject {
     var contextProvider: ((Strip) -> DogContext)?
     /// A dog walked past an edge that leads to another display.
     var onDogLeft: ((DogController, Strip, _ towardRight: Bool) -> Void)?
+    /// A held dog is at this global point: moves it to the display under the cursor if needed
+    /// and returns the strip it is on now.
+    var onCarry: ((DogController, _ mouse: NSPoint) -> Strip?)?
 
     /// Top of the screen's usable area (global points). A held dog can be lifted up to here.
     private var visibleTop: CGFloat
@@ -89,6 +92,7 @@ final class Strip: NSObject {
     func remove(_ dog: DogController) {
         dogs.removeAll { $0 === dog }
         renderer.pets = dogs.map(\.pet)
+        wake()  // draw once more without it, or its last frame would stay on screen
     }
 
     func setVisible(_ visible: Bool) {
@@ -157,7 +161,7 @@ final class Strip: NSObject {
             }
         }
         for dog in dogs { dog.setHovered(dog === hovered, context: context) }
-        if gesture != nil {
+        if gesture != nil || dogs.contains(where: { $0.state == .dragged }) {
             setCursor(.closedHand)
             return  // keep taking mouse events until the button goes up
         }
@@ -220,10 +224,25 @@ final class Strip: NSObject {
             }
             self.gesture = .petting(dog, start: start, extreme: extreme, direction: direction)
         case .dragging(let dog, let grab):
-            let world = renderer.worldPoint(forView: point, depth: 0)
-            let x = min(max(world.x - grab.x, context.walkable.lowerBound), context.walkable.upperBound)
-            dog.hold(x: x, height: world.y - grab.y)
+            // This strip gets the mouse events until the button goes up, even when the dog has
+            // been carried to another display's strip.
+            let mouse = globalPoint(point)
+            (onCarry?(dog, mouse) ?? self).carry(dog, to: mouse, grab: grab)
         }
+        wake()
+    }
+
+    private func globalPoint(_ point: CGPoint) -> NSPoint {
+        NSPoint(x: panel.frame.minX + point.x, y: panel.frame.minY + point.y)
+    }
+
+    /// Holds a dog that is on this strip under the cursor (global point).
+    private func carry(_ dog: DogController, to mouse: NSPoint, grab: SIMD2<Float>) {
+        let local = CGPoint(x: mouse.x - panel.frame.minX, y: mouse.y - panel.frame.minY)
+        let world = renderer.worldPoint(forView: local, depth: 0)
+        let walkable = context.walkable
+        setExpanded(true)
+        dog.hold(x: min(max(world.x - grab.x, walkable.lowerBound), walkable.upperBound), height: world.y - grab.y)
         wake()
     }
 
@@ -249,7 +268,9 @@ final class Strip: NSObject {
         case .petting:
             break
         case .dragging(let dog, _):
-            dog.handle(.dropped(height: dog.behavior.height), context: context)
+            let host = onCarry?(dog, globalPoint(point)) ?? self
+            dog.handle(.dropped(height: dog.behavior.height), context: host.context)
+            host.wake()
             debugLog("\(dog.pet.definition.id) dropped from \(String(format: "%.2f", dog.behavior.height)) m")
         }
         setCursor(.openHand)
