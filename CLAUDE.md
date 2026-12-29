@@ -193,7 +193,7 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   30% of the empty space right around it also is.
 - **Hearts and props.** Camera-facing quads in one instanced draw; the heart is a distance
   function in the fragment shader. Treats and balls reuse it (alpha above 1 marks a round prop).
-- **Procedural extras** in `PosePlayer`: shake (fast roll after landing), sway (while held),
+- **Procedural extras** in `PosePlayer`: sway (while held),
   bark head toss (`barkPulse`, scaled by `personality.drama`), ear perk (`bones.ears`), breed
   `shape` turns (Golden ear fold). Breed `stretch` is applied in `Pet.modelMatrix` (Corgi).
 - **Watcher flow.** `WatcherController.tick` (1 Hz): frontmost bundle id from NSWorkspace
@@ -233,6 +233,13 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
 - **Signing.** `scripts/bundle.sh` signs with a keychain identity named "Desktop Friends Dev"
   when it exists (it does not need to be trusted) (so macOS keeps the Automation permission across rebuilds), else ad hoc.
   `scripts/make-cert.sh` makes that identity (the owner runs it, once).
+
+- **Owner options (2026-12-29).** Menu and Settings: show or hide each dog (`settings.pets`),
+  dog size per screen (`screenSizes`, by screen name; each strip has its own `pointsPerMeter`),
+  walking between screens on or off (`walksBetweenScreens`; carrying by hand always works), and
+  the watcher switch. A screen without its own size uses `dogSize`.
+- **Drop.** The owner found the old shake after landing too fast and chaotic. A dropped dog falls
+  slower than real (6 m/s2, at most 2.6 m/s), bends its legs (`land`) and stands up again.
 
 ## Measurements (one dog, laptop screen, release build, `make measure`)
 

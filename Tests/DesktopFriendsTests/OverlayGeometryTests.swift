@@ -45,10 +45,28 @@ struct OverlayGeometryTests {
         let ultrawideStrip = NSRect(x: 1512, y: -142, width: 5120, height: 212)
         let ppm: Float = 230
         let rightEdge = Float(1512) / 2 / ppm  // laptop strip's right end
-        let onUltrawide = OverlayController.transferX(rightEdge, from: laptopStrip, to: ultrawideStrip, pointsPerMeter: ppm)
+        let onUltrawide = OverlayController.transferX(rightEdge, from: laptopStrip, to: ultrawideStrip, pointsPerMeter: ppm, toPointsPerMeter: ppm)
         #expect(abs(onUltrawide - (-Float(5120) / 2 / ppm)) < 0.001)  // the ultrawide's left end
-        let back = OverlayController.transferX(onUltrawide, from: ultrawideStrip, to: laptopStrip, pointsPerMeter: ppm)
+        let back = OverlayController.transferX(onUltrawide, from: ultrawideStrip, to: laptopStrip, pointsPerMeter: ppm, toPointsPerMeter: ppm)
         #expect(abs(back - rightEdge) < 0.001)
+    }
+
+    @Test func spotStaysPutBetweenScreensWithDifferentSizes() {
+        let small = NSRect(x: 0, y: 0, width: 1000, height: 200), big = NSRect(x: 1000, y: 0, width: 3000, height: 200)
+        let x = OverlayController.transferX(500 / 150, from: small, to: big, pointsPerMeter: 150, toPointsPerMeter: 230)
+        #expect(abs(x - (-1500 / 230)) < 0.001)  // the big screen's left end
+    }
+
+    @Test func eachScreenHasItsOwnSize() throws {
+        var s = AppSettings()
+        s.screenSizes["Laptop"] = 0.7
+        s.screenSizes["Huge"] = 9
+        #expect(s.size(onScreen: "Laptop") == 0.7)
+        #expect(s.size(onScreen: "Monitor") == 1)
+        #expect(s.size(onScreen: "Huge") == AppSettings.sizeRange.upperBound)
+        let again = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))
+        #expect(again == s)
+        #expect(again.walksBetweenScreens)
     }
 
     @Test func stackedDisplaysAreNotNeighbors() {

@@ -85,14 +85,14 @@ final class DogController {
     private func show(dt: Double) {
         let look = behavior.look
         if look.animation != animation {
-            // Optional looks (play bow, eat) fall back to plain idle on pets that lack them.
-            if !player.play(state: look.animation, fade: animation.isEmpty ? 0 : 0.3) {
+            // Optional looks (play bow, eat, land) fall back to plain idle on pets that lack them.
+            // Landing starts at once: the paws are already on the floor.
+            if !player.play(state: look.animation, fade: animation.isEmpty ? 0 : look.animation == "land" ? 0.08 : 0.3) {
                 player.play(state: "idle", fade: 0.3)
             }
             animation = look.animation
         }
 
-        player.shake += ((look.shake ? 1 : 0) - player.shake) * min(1, Float(dt) * 12)
         player.sway += ((behavior.state == .dragged ? 1 : 0) - player.sway) * min(1, Float(dt) * 4)
         // Two quick head tosses per bark.
         let t = Float(behavior.timeInState)

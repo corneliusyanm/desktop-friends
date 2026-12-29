@@ -132,7 +132,7 @@ struct DogBehaviorTests {
         #expect(dog.state == .falling)
         let seen = Self.run(&dog, seconds: 1, dt: 0.01)
         #expect(dog.height == 0)
-        #expect(seen.contains(.happy))
+        #expect(seen.contains(.idle))
         #expect(dog.x == 1.5)
     }
 
@@ -195,21 +195,26 @@ struct DogBehaviorTests {
         #expect(dog.happiness < 0.7)  // drifts back toward 0.5
     }
 
-    @Test func landingShakesThenStops() {
+    @Test func landsCalmlyThenStands() {
         var dog = Self.dog()
         dog.handle(.dragStarted, context: Self.day)
-        dog.place(x: 0, height: 0.3)
-        dog.handle(.dropped(height: 0.3), context: Self.day)
-        #expect(dog.look.shake == false)  // still falling
-        while dog.state == .falling { dog.update(dt: 0.01, context: Self.day) }
-        #expect(dog.state == .happy)
-        #expect(dog.look.shake)
+        dog.place(x: 0, height: 4)
+        dog.handle(.dropped(height: 4), context: Self.day)
+        #expect(dog.look.animation == "falling")
+        var seconds = 0.0, fastest: Float = 0
+        while dog.state == .falling {
+            let before = dog.height
+            dog.update(dt: 0.01, context: Self.day)
+            fastest = max(fastest, (before - dog.height) / 0.01)
+            seconds += 0.01
+        }
+        #expect(fastest < 2.7)  // a drop from the top of the screen stays gentle
+        #expect(seconds < 3)
+        #expect(dog.state == .idle)
+        #expect(dog.look.animation == "land")
         Self.run(&dog, seconds: 1)
-        #expect(dog.look.shake == false)
-        // Being petted is happy too, but without the shake.
-        var other = Self.dog()
-        other.handle(.petted, context: Self.day)
-        #expect(other.look.shake == false)
+        #expect(dog.state == .idle)
+        #expect(dog.look.animation != "land")
     }
 
     @Test func frameRateFollowsWhatMoves() {

@@ -42,8 +42,6 @@ final class PosePlayer {
     private var wagPhase: Float = 0
     /// Fixed tail angle in radians instead of the wag cycle (used by snapshot checks).
     var wagOverride: Float?
-    /// 0...1: shaking itself off (fast roll of the body). Set by the controller.
-    var shake: Float = 0
     /// 0...1: slow sway, for hanging in the air while dragged.
     var sway: Float = 0
     /// 0...1: head thrown up for a bark. The controller pulses it.
@@ -181,7 +179,7 @@ final class PosePlayer {
         pet.setPose(pose)
     }
 
-    /// Shake (fast roll around the body's length) and sway (slow swing while held).
+    /// Ear perk, bark head toss, and sway (slow swing while held).
     private func addBodyMotion(to pose: inout [JointPose]) {
         if earPerk > 0 {
             for j in pet.rig.ears {
@@ -193,14 +191,7 @@ final class PosePlayer {
                 pet.rotate(joint: j, in: &pose, by: 0.2 * barkPulse, aroundPetAxis: [0, 0, 1])
             }
         }
-        guard let body = pet.rig.body, shake > 0 || sway > 0 else { return }
-        if shake > 0 {
-            let roll = sin(motionTime * 2 * .pi * 7) * 0.32 * shake
-            pet.rotate(joint: body, in: &pose, by: roll, aroundPetAxis: [1, 0, 0])
-            if let neck = pet.rig.neck.first {
-                pet.rotate(joint: neck, in: &pose, by: -roll * 0.6, aroundPetAxis: [1, 0, 0])
-            }
-        }
+        guard let body = pet.rig.body, sway > 0 else { return }
         if sway > 0 {
             pet.rotate(joint: body, in: &pose, by: sin(motionTime * 2 * .pi * 0.8) * 0.1 * sway, aroundPetAxis: [1, 0, 0])
             pet.rotate(joint: body, in: &pose, by: sin(motionTime * 2 * .pi * 0.55) * 0.06 * sway, aroundPetAxis: [0, 0, 1])

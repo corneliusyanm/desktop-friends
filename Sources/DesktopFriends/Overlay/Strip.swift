@@ -128,6 +128,15 @@ final class Strip: NSObject {
         if panel.frame != frame { panel.setFrame(frame, display: false) }
     }
 
+    /// How big dogs are drawn here. Keeps each dog where it is on the screen.
+    func setPointsPerMeter(_ value: Float) {
+        let old = renderer.pointsPerMeter
+        guard abs(value - old) > 0.01 else { return }
+        renderer.pointsPerMeter = value
+        for dog in dogs { dog.shift(by: dog.behavior.x * (old / value - 1)) }
+        wake()
+    }
+
     func close() {
         displayLink?.invalidate()
         panel.orderOut(nil)

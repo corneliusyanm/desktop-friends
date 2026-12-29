@@ -158,7 +158,6 @@ enum SnapshotRunner {
             if !player.play(state: String(parts[0]), fade: 0) { print("no state \(parts[0])") }
             if parts.contains("look") { player.lookTarget = SIMD3(pet.position.x, 0.45, 3) }
             if parts[0] == "dragged" { pet.position.y = 0.12; player.sway = 1 }
-            if parts.contains("shake") { player.shake = 1 }
             pets.append(pet)
             players.append(player)
         }

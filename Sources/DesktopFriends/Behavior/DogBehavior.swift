@@ -65,8 +65,6 @@ struct DogLook: Equatable, Sendable {
     var wag: Float
     /// Frames per second this moment needs. 0 means nothing moves.
     var framesPerSecond: Int
-    /// Shaking itself off after landing.
-    var shake = false
     /// Ears perked (watching you on a blocked site).
     var earsUp = false
 
@@ -229,13 +227,14 @@ struct DogBehavior {
         case .wander, .run:
             move(dt: dt, context: context)
         case .falling:
-            verticalSpeed -= 9.8 * Float(dt)
+            // Slower than real gravity, with a top speed, so a drop from high up stays gentle.
+            verticalSpeed = max(verticalSpeed - 6 * Float(dt), -2.6)
             height += verticalSpeed * Float(dt)
             if height <= 0 {
                 height = 0
                 verticalSpeed = 0
-                enter(.happy, context: context)
-                landed = true  // shakes itself off first
+                enter(.idle, length: 3, context: context)
+                landed = true  // bends its legs, then stands up again
             }
         case .dragged:
             break
@@ -301,6 +300,9 @@ struct DogBehavior {
         let fast = 30, calm = 15
         switch state {
         case .idle:
+            if landed, timeInState < 0.8 {
+                return DogLook(animation: "land", attention: .none, faceViewer: 0.6, wag: 0.3, framesPerSecond: fast)
+            }
             return DogLook(animation: idleVariant, attention: .none, faceViewer: 0.6,
                            wag: Float(0.1 + happiness * 0.3), framesPerSecond: calm)
         case .wander:
@@ -321,8 +323,7 @@ struct DogBehavior {
             if eating {
                 return DogLook(animation: "eat", attention: .none, faceViewer: 0.2, wag: 0.9, framesPerSecond: fast)
             }
-            return DogLook(animation: "happy", attention: .viewer, faceViewer: 1, wag: 1, framesPerSecond: fast,
-                           shake: landed && timeInState < 0.9)
+            return DogLook(animation: "happy", attention: .viewer, faceViewer: 1, wag: 1, framesPerSecond: fast)
         case .bark:
             return DogLook(animation: "bark", attention: .viewer, faceViewer: 1, wag: 0.4, framesPerSecond: fast)
         case .alert:

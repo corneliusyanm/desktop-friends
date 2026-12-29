@@ -58,8 +58,8 @@ final class OverlayController {
         for strip in strips.values { strip.setVisible(visible) }
     }
 
-    /// The ground setting changed: move the strips.
-    func groundChanged() {
+    /// A setting that places strips changed (ground, height, dog sizes): redo them.
+    func layoutChanged() {
         rebuildStrips()
     }
 
@@ -108,10 +108,11 @@ final class OverlayController {
     }
 
     /// The x on another strip (meters from its center) that shows the same spot on the
-    /// desktop as `x` on this strip. Strips are centered on x = 0.
-    nonisolated static func transferX(_ x: Float, from: NSRect, to: NSRect, pointsPerMeter: Float) -> Float {
+    /// desktop as `x` on this strip. Strips are centered on x = 0 and may draw dogs at
+    /// different sizes (points per meter).
+    nonisolated static func transferX(_ x: Float, from: NSRect, to: NSRect, pointsPerMeter: Float, toPointsPerMeter: Float) -> Float {
         let globalX = from.midX + CGFloat(x * pointsPerMeter)
-        return Float(globalX - to.midX) / pointsPerMeter
+        return Float(globalX - to.midX) / toPointsPerMeter
     }
 
     // MARK: Strips
@@ -125,7 +126,7 @@ final class OverlayController {
             let saved = settings.settings
             let geometry = Self.geometry(screenFrame: screen.frame, visibleFrame: screen.visibleFrame,
                                          ground: saved.ground, height: CGFloat(min(max(saved.stripHeight, 120), 400)))
-            defer { strips[id]?.renderer.pointsPerMeter = Float(230 * min(max(saved.dogSize, 0.6), 1.6)) }
+            defer { strips[id]?.setPointsPerMeter(Float(230 * saved.size(onScreen: screen.localizedName))) }
             if let strip = strips[id] {
                 strip.update(geometry: geometry, screenFrame: screen.frame, visibleTop: screen.visibleFrame.maxY)
             } else {
@@ -176,8 +177,9 @@ final class OverlayController {
 
     private func context(for strip: Strip) -> DogContext {
         let half = strip.renderer.halfWidthMeters
-        let left = neighborStrip(of: strip, towardRight: false)
-        let right = neighborStrip(of: strip, towardRight: true)
+        let roams = settings.settings.walksBetweenScreens
+        let left = roams ? neighborStrip(of: strip, towardRight: false) : nil
+        let right = roams ? neighborStrip(of: strip, towardRight: true) : nil
         let low = left != nil ? -half : -half + Self.edgeMargin
         let high = right != nil ? half : half - Self.edgeMargin
         return DogContext(walkable: min(low, high)...max(low, high), hour: Self.hourNow(),
@@ -193,7 +195,7 @@ final class OverlayController {
         let outside = to.renderer.halfWidthMeters + Self.leaveDistance - 0.02
         let newX = stacked ? (towardRight ? -outside : outside)
             : Self.transferX(dog.behavior.x, from: from.panel.frame, to: to.panel.frame,
-                             pointsPerMeter: from.renderer.pointsPerMeter)
+                             pointsPerMeter: from.renderer.pointsPerMeter, toPointsPerMeter: to.renderer.pointsPerMeter)
         from.remove(dog)
         dog.shift(by: newX - dog.behavior.x)
         to.add(dog)
@@ -232,26 +234,50 @@ final class OverlayController {
 
     // MARK: Dogs
 
+    /// The pets on screen now, as settings (or `DF_PET`) ask.
     private func addDogs() {
-        guard let resources = DebugOptions.resources, let strip = mainStrip else { return }
         let ids = DebugOptions.env["DF_PET"].map { $0.split(separator: ",").map(String.init) } ?? settings.settings.pets
+        guard let strip = mainStrip else { return }
         let range = strip.context.walkable
         for (i, id) in ids.enumerated() {
-            do {
-                let definition = try PetDefinition.load(from: resources.appending(path: "Pets/\(id)/pet.json"))
-                // Dogs that share a model share its GPU buffers.
-                let asset = try assets[definition.model]
-                    ?? ModelAsset(data: ModelData.load(from: resources.appending(path: "Models/\(definition.model)")), device: device)
-                assets[definition.model] = asset
-                let spot = range.lowerBound + (range.upperBound - range.lowerBound) * (Float(i) + 0.5) / Float(ids.count)
-                let seed = UInt64(Date().timeIntervalSince1970 * 1000) &+ UInt64(i) &* 7919
-                let dog = DogController(pet: Pet(definition: definition, asset: asset), x: ids.count == 1 ? 0 : spot, seed: seed)
-                dog.onBark = { [weak self] dog in self?.sound.play(dog.pet.definition.sounds?["bark"]) }
-                strip.add(dog)
-            } catch {
-                debugLog("pet \(id) failed to load: \(error)")
+            let spot = range.lowerBound + (range.upperBound - range.lowerBound) * (Float(i) + 0.5) / Float(ids.count)
+            addDog(id, x: ids.count == 1 ? 0 : spot, seedOffset: UInt64(i))
+        }
+    }
+
+    private func addDog(_ id: String, x: Float, seedOffset: UInt64 = 0) {
+        guard let resources = DebugOptions.resources, let strip = mainStrip else { return }
+        do {
+            let definition = try PetDefinition.load(from: resources.appending(path: "Pets/\(id)/pet.json"))
+            // Dogs that share a model share its GPU buffers.
+            let asset = try assets[definition.model]
+                ?? ModelAsset(data: ModelData.load(from: resources.appending(path: "Models/\(definition.model)")), device: device)
+            assets[definition.model] = asset
+            let seed = UInt64(Date().timeIntervalSince1970 * 1000) &+ seedOffset &* 7919
+            let dog = DogController(pet: Pet(definition: definition, asset: asset), x: x, seed: seed)
+            dog.onBark = { [weak self] dog in self?.sound.play(dog.pet.definition.sounds?["bark"]) }
+            strip.add(dog)
+        } catch {
+            debugLog("pet \(id) failed to load: \(error)")
+        }
+    }
+
+    /// Settings changed which dogs are shown: take away the hidden ones, add the new ones.
+    func petsChanged() {
+        let wanted = settings.settings.pets
+        var shown = Set<String>()
+        for strip in strips.values {
+            for dog in strip.dogs {
+                let id = dog.pet.definition.id
+                if wanted.contains(id) { shown.insert(id) } else { strip.remove(dog) }
             }
         }
+        for id in wanted where !shown.contains(id) {
+            if let range = mainStrip?.context.walkable { addDog(id, x: Float.random(in: range)) }
+        }
+        // Free models no dog uses anymore.
+        let used = Set(strips.values.flatMap { $0.dogs.map(\.pet.definition.model) })
+        assets = assets.filter { used.contains($0.key) }
     }
 
     /// Runs `body` for every dog with the strip it is on.

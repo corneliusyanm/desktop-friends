@@ -15,12 +15,23 @@ struct AppSettings: Codable, Equatable, Sendable {
     var soundMuted = false
     /// Height in points of the area the dogs live in.
     var stripHeight: Double = 200
-    /// 1 = normal size (230 screen points per meter).
+    /// 1 = normal size (230 screen points per meter). For screens without their own size.
     var dogSize: Double = 1
+    /// Size per screen, by the screen's name (dogs look bigger on a small laptop screen).
+    var screenSizes: [String: Double] = [:]
+    /// Dogs walk to the next screen by themselves. Off: only you carry them.
+    var walksBetweenScreens = true
     /// Which pets to show (folder names under Resources/Pets).
     var pets: [String] = ["shiba", "golden", "corgi"]
     var watcher = WatcherConfig()
     var snooze = SnoozeState()
+
+    static let sizeRange = 0.4...1.6
+
+    /// The size dogs have on a screen, kept in a sensible range.
+    func size(onScreen name: String) -> Double {
+        min(max(screenSizes[name] ?? dogSize, Self.sizeRange.lowerBound), Self.sizeRange.upperBound)
+    }
 
     init() {}
 
@@ -32,6 +43,8 @@ struct AppSettings: Codable, Equatable, Sendable {
         soundMuted = try c.decodeIfPresent(Bool.self, forKey: .soundMuted) ?? false
         stripHeight = try c.decodeIfPresent(Double.self, forKey: .stripHeight) ?? 200
         dogSize = try c.decodeIfPresent(Double.self, forKey: .dogSize) ?? 1
+        screenSizes = try c.decodeIfPresent([String: Double].self, forKey: .screenSizes) ?? [:]
+        walksBetweenScreens = try c.decodeIfPresent(Bool.self, forKey: .walksBetweenScreens) ?? true
         pets = try c.decodeIfPresent([String].self, forKey: .pets) ?? ["shiba", "golden", "corgi"]
         watcher = try c.decodeIfPresent(WatcherConfig.self, forKey: .watcher) ?? WatcherConfig()
         snooze = try c.decodeIfPresent(SnoozeState.self, forKey: .snooze) ?? SnoozeState()

@@ -2,8 +2,8 @@
  "format": "desktop-friends-model",
  "version": 2,
  "fps": 30,
- "frameCount": 2165,
- "timelineDuration": 72.16666666666667,
+ "frameCount": 2226,
+ "timelineDuration": 74.2,
  "vertexCount": 15470,
  "indexCount": 86532,
  "triangles": 28844,
@@ -209,19 +209,25 @@
   {
    "name": "Falling",
    "start": 69.26666666666667,
-   "end": 69.66666666666667,
-   "frames": 13
+   "end": 70.86666666666666,
+   "frames": 49
+  },
+  {
+   "name": "Land",
+   "start": 70.9,
+   "end": 71.7,
+   "frames": 25
   },
   {
    "name": "Eat",
-   "start": 69.7,
-   "end": 70.9,
+   "start": 71.73333333333333,
+   "end": 72.93333333333334,
    "frames": 37
   },
   {
    "name": "Bow",
-   "start": 70.93333333333334,
-   "end": 72.13333333333334,
+   "start": 72.96666666666667,
+   "end": 74.16666666666667,
    "frames": 37
   }
  ]

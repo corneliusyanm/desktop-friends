@@ -22,10 +22,28 @@ struct MenuBarContent: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button(model.dogsVisible ? "Hide Dogs" : "Show Dogs") { model.toggleDogs() }
+        let _ = model.revision
+        Button(model.dogsVisible ? "Hide All Dogs" : "Show All Dogs") { model.toggleDogs() }
+        Menu("Dogs") {
+            ForEach(model.allPets, id: \.id) { pet in
+                Toggle(pet.name, isOn: Binding(get: { model.isShown(pet.id) }, set: { model.setShown(pet.id, $0) }))
+            }
+        }
+        Menu("Dog Size") {
+            ForEach(model.screenNames, id: \.self) { screen in
+                Section("\(screen): \(Int((model.dogSize(onScreen: screen) * 100).rounded()))%") {
+                    Button("Bigger") { model.setDogSize(model.dogSize(onScreen: screen) + 0.1, onScreen: screen) }
+                    Button("Smaller") { model.setDogSize(model.dogSize(onScreen: screen) - 0.1, onScreen: screen) }
+                }
+            }
+        }
+        Toggle("Walk Between Screens", isOn: Binding(get: { model.walksBetweenScreens }, set: { model.setWalksBetweenScreens($0) }))
         Button("Give Treat") { model.giveTreat() }
         Button("Throw Ball") { model.throwBall() }
         Divider()
+        Toggle("Watch for Distractions", isOn: Binding(
+            get: { model.watcherConfig.enabled },
+            set: { on in model.updateWatcher { $0.enabled = on } }))
         Text(model.watcherStatus)
         Text(model.todayText)
         if let until = model.snoozedUntil {

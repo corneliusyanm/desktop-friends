@@ -295,8 +295,16 @@ def held(t):
 def falling(t):
     p = Pose(); p.hang = 1.0; p.turn("Body", pitch=3)
     for f, x in (("Front", .07), ("Back", -.07)):
-        for n, k in SIDES: a = TAU * t / .4 + k; p.put_paw(f"{f}Paw.{n}", x=x + .012 * math.sin(a), y=k * .05, z=.03, pitch=12)
-    p.face(open_=.8, squint=0, ears=1.6); p.turn("Tail", pitch=25); return p
+        for n, k in SIDES: a = TAU * t / 1.6 + k; p.put_paw(f"{f}Paw.{n}", x=.5 * x + .010 * math.sin(a), y=k * .02, z=-.02, pitch=-6)
+    p.face(open_=0, squint=0, ears=1.0); p.turn("Tail", pitch=25); return p
+
+LAND = 0.8
+def land(t):
+    """Paws down, the legs take the weight, then it simply stands up again."""
+    p = Pose(); k = ease(t / .13) * (1 - ease((t - .17) / .45)); p.move("Body", z=-.062 * k); p.turn("Body", pitch=-1.5 * k); p.scale("Belly", y=1 + .05 * k, z=1 - .05 * k)
+    p.turn("Neck", pitch=-4 * k); p.turn("Head", pitch=-3 * k)
+    for n, y in SIDES: p.put_paw(f"FrontPaw.{n}", x=.010 * k, y=y * .008 * k); p.put_paw(f"BackPaw.{n}", x=-.006 * k, y=y * .008 * k)
+    p.face(open_=REST_OPEN, squint=.20, blink=.8 * bump(t, .16, .3)); return p
 
 def nose_down(p, k):
     """Front end down until the nose is near the floor."""
@@ -351,7 +359,7 @@ CLIPS = [("Idle", idle, IDLE, True), ("LookAround", look_around, LOOK, True), ("
          ("SitDown", sit_down, SIT_IN, False), ("Sit", sit, SITTING, True), ("SitUp", sit_up, .6, False),
          ("LieDown", lie_down, .9, False), ("SitToLie", sit_to_lie, .9, False), ("Lie", lie, LYING, True), ("LieUp", lie_up, .8, False),
          ("FallAsleep", fall_asleep, 2.0, False), ("Sleep", sleep, 8.0, True), ("WakeUp", wake_up, 1.0, False),
-         ("Bark", bark, BARK, True), ("Alert", alert, ALERT, True), ("Happy", happy, HAPPY, True), ("Held", held, HELD, True), ("Falling", falling, .4, True), ("Eat", eat, EATING, True), ("Bow", bow, BOW, True)]
+         ("Bark", bark, BARK, True), ("Alert", alert, ALERT, True), ("Happy", happy, HAPPY, True), ("Held", held, HELD, True), ("Falling", falling, 1.6, True), ("Land", land, LAND, False), ("Eat", eat, EATING, True), ("Bow", bow, BOW, True)]
 
 # --- Write model.bin and model.json (y up: x, z, -y)
 Y = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)

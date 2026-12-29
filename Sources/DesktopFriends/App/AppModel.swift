@@ -105,7 +105,7 @@ final class AppModel {
     func setWalksOnScreenEdge(_ on: Bool) {
         settings.update { $0.ground = on ? .screenEdge : .dockTop }
         walksOnScreenEdge = on
-        overlay?.groundChanged()
+        overlay?.layoutChanged()
     }
 
     func setSoundMuted(_ muted: Bool) {
@@ -121,17 +121,53 @@ final class AppModel {
     }
 
     var stripHeight: Double { settings.settings.stripHeight }
-    var dogSize: Double { settings.settings.dogSize }
 
     func setStripHeight(_ height: Double) {
         settings.update { $0.stripHeight = height }
-        overlay?.groundChanged()
+        overlay?.layoutChanged()
         revision += 1
     }
 
-    func setDogSize(_ size: Double) {
-        settings.update { $0.dogSize = size }
-        overlay?.groundChanged()
+    // MARK: Dogs and screens
+
+    /// Names of the connected screens, the main one first.
+    var screenNames: [String] {
+        var seen = Set<String>()
+        return NSScreen.screens.map(\.localizedName).filter { seen.insert($0).inserted }
+    }
+
+    func dogSize(onScreen name: String) -> Double { settings.settings.size(onScreen: name) }
+
+    func setDogSize(_ size: Double, onScreen name: String) {
+        settings.update { $0.screenSizes[name] = (size * 20).rounded() / 20 }
+        overlay?.layoutChanged()
+        revision += 1
+    }
+
+    var walksBetweenScreens: Bool { settings.settings.walksBetweenScreens }
+
+    func setWalksBetweenScreens(_ on: Bool) {
+        settings.update { $0.walksBetweenScreens = on }
+        revision += 1
+    }
+
+    /// Every dog the app has, shown or hidden.
+    @ObservationIgnored private(set) lazy var allPets: [(id: String, name: String)] = {
+        guard let folder = DebugOptions.resources?.appending(path: "Pets"),
+              let ids = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return [] }
+        return ids.sorted().compactMap { id in
+            (try? PetDefinition.load(from: folder.appending(path: "\(id)/pet.json"))).map { (id: id, name: $0.displayName) }
+        }
+    }()
+
+    func isShown(_ pet: String) -> Bool { settings.settings.pets.contains(pet) }
+
+    func setShown(_ pet: String, _ on: Bool) {
+        settings.update { saved in
+            saved.pets.removeAll { $0 == pet }
+            if on { saved.pets.append(pet) }
+        }
+        overlay?.petsChanged()
         revision += 1
     }
 
@@ -220,7 +256,7 @@ final class AppModel {
     func showAbout() {
         NSApp.activate(ignoringOtherApps: true)
         let credits = NSAttributedString(
-            string: "Dog model and animations by Quaternius (quaternius.com), CC0.\nBark sounds by qubodup, Wdomino and renprowler (freesound.org), CC0.\nNo network, no tracking. Everything stays on this Mac.",
+            string: "Corgi made for this app. Other dog models and animations by Quaternius (quaternius.com), CC0.\nBark sounds by qubodup, Wdomino and renprowler (freesound.org), CC0.\nNo network, no tracking. Everything stays on this Mac.",
             attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits, .applicationName: "Desktop Friends"])
     }

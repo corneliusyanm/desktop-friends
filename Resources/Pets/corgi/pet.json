@@ -64,6 +64,10 @@
     },
     "playBow": {
       "clip": "Bow"
+    },
+    "land": {
+      "clip": "Land",
+      "loop": false
     }
   },
   "poses": {},
