@@ -13,8 +13,10 @@ struct ModelData: Sendable {
     let indices: [UInt32]
     let inverseBind: [simd_float4x4]
     let restPose: [JointPose]
-    /// `frameCount * jointCount` poses, frame by frame.
-    let frames: [JointPose]
+    /// Every joint's pose in every frame, 10 numbers each (translation, rotation xyzw, scale).
+    /// Half precision: this is the biggest thing we keep in memory, and at the size dogs are
+    /// drawn the rounding is about a twentieth of a point.
+    let frames: [Float16]
     /// Joints that skin at least one vertex (helper joints like IK targets are left out).
     let skinningJoints: [Int]
     /// Hit shape: one capsule per joint that moves vertices, fitted to those vertices and stored
@@ -82,8 +84,7 @@ struct ModelData: Sendable {
         }
         offset += jointCount * 64
 
-        /// Reads poses straight into an array of exactly the right size (the frames are the
-        /// biggest thing we keep in memory).
+        /// Reads poses straight into an array of exactly the right size.
         func poses(at start: Int, count: Int) -> [JointPose] {
             data.withUnsafeBytes { raw in
                 [JointPose](unsafeUninitializedCapacity: count) { buffer, filled in
@@ -100,7 +101,14 @@ struct ModelData: Sendable {
         }
         restPose = poses(at: offset, count: jointCount)
         offset += jointCount * 40
-        frames = poses(at: offset, count: frameCount * jointCount)
+        frames = data.withUnsafeBytes { raw in
+            [Float16](unsafeUninitializedCapacity: frameCount * jointCount * 10) { buffer, filled in
+                for i in 0..<(frameCount * jointCount * 10) {
+                    (buffer.baseAddress! + i).initialize(to: Float16(raw.loadUnaligned(fromByteOffset: offset + i * 4, as: Float.self)))
+                }
+                filled = frameCount * jointCount * 10
+            }
+        }
 
         // Which joints actually move vertices (weights at byte 24, joint numbers at byte 40).
         var used = Set<Int>()
@@ -179,9 +187,15 @@ struct ModelData: Sendable {
         return simd_distance(p, a + ab * t)
     }
 
-    /// Pose of every joint at a timeline frame.
-    func frame(_ f: Int) -> ArraySlice<JointPose> {
-        let start = f * jointCount
-        return frames[start..<(start + jointCount)]
+    /// Pose of one joint at a timeline frame.
+    func pose(frame f: Int, joint j: Int) -> JointPose {
+        let i = (f * jointCount + j) * 10
+        func v(_ k: Int) -> Float { Float(frames[i + k]) }
+        return JointPose(translation: SIMD3(v(0), v(1), v(2)),
+                         rotation: simd_normalize(simd_quatf(ix: v(3), iy: v(4), iz: v(5), r: v(6))),
+                         scale: SIMD3(v(7), v(8), v(9)))
     }
+
+    /// Pose of every joint at a timeline frame.
+    func frame(_ f: Int) -> [JointPose] { (0..<jointCount).map { pose(frame: f, joint: $0) } }
 }

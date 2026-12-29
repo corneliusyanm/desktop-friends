@@ -162,7 +162,7 @@ def paw_path(p, name, k, duty, stride, lift, fold=34, inward=0.0):
     up = math.sin(math.pi * s**.80)**1.15; y = -inward * math.sin(math.pi * s) * (1 if name.endswith("L") else -1)
     p.put_paw(name, x=x, y=y, z=.012 * (1 - ease(s / .25)) + lift * up, pitch=-20 * (1 - ease(s / .32)) - fold * bump(s, .36, .72) + 13 * bump(s, .80, .42))
 
-STEP, STRIDE, DUTY = 0.6, 0.190, 0.63
+STEP, STRIDE, DUTY = S.B["STEP"], S.B["STRIDE"], 0.63
 def walk(t):
     """Four steps per loop, each a little different. Order: back left, front left, back right, front right."""
     p = Pose(); u = t / STEP; slow = math.sin(TAU * u / 4); ph = {"BackPaw.L": 0, "FrontPaw.L": .23, "BackPaw.R": .5, "FrontPaw.R": .73}
@@ -178,7 +178,7 @@ def walk(t):
     p.turn("Neck", pitch=2.2 * c2(.36), yaw=-2.0 * s(.50)); p.turn("Head", pitch=2 - 2.8 * c2(.42) + .8 * slow, yaw=-1.4 * s(.50) + 3 * slow, roll=2.2 * s(.16))
     p.turn("Tail", yaw=11 * s(.22), pitch=5 * c2(.2)); p.face(open_=REST_OPEN, squint=.16, blink=blinks(t, 1.5)); return p
 
-RUN, RUN_DUTY, RUN_STRIDE = 13 / 30, .36, .300
+RUN, RUN_DUTY, RUN_STRIDE = 13 / 30, .36, S.B["RUN_STRIDE"]
 def run(t):
     """A bouncy gallop: both back legs push, it stretches out, both front legs catch it."""
     p = Pose(); u = t / RUN
@@ -197,15 +197,15 @@ def drop_to(k, pitch, drop, dx, hips=0, chest=0, neck=0, head=0, dip=0.0):
 
 DROP = dict(sit=.12, lie=.12, sleep=.12, bow=.0)
 def sit_pose(k, dip=0.0):
-    p = drop_to(k, 19, DROP["sit"], .075, hips=20, chest=9, neck=-9 + 4 * dip, head=-17 + 2 * dip, dip=dip); up = math.sin(math.pi * min(max(k, 0), 1))
-    for s, y in SIDES: p.put_paw(f"BackPaw.{s}", x=.155 * k, y=y * .035 * k, z=.018 * up); p.put_paw(f"FrontPaw.{s}", x=.012 * k, y=-y * .012 * k)
+    p = drop_to(k, S.B["SIT_PITCH"], DROP["sit"], .075, hips=20, chest=9, neck=-9 + 4 * dip, head=-17 + 2 * dip, dip=dip); up = math.sin(math.pi * min(max(k, 0), 1))
+    for s, y in SIDES: p.put_paw(f"BackPaw.{s}", x=(.155 + 1.0 * S.TALL) * k, y=y * (.035 + .25 * S.TALL) * k, z=.018 * up); p.put_paw(f"FrontPaw.{s}", x=.012 * k, y=-y * .012 * k)
     p.turn("Tail", pitch=-20 * k); p.scale("Belly", y=1 + .05 * k, z=1 + .02 * k); p.move("Belly", z=-.012 * k, x=-.01 * k); return p
 
 def lie_pose(k, sploot=0.0):
     """Belly on the floor, front paws ahead. `sploot`: back legs stretched out behind, corgi style."""
     p = drop_to(k, 1.5, DROP["lie"] if sploot < .5 else DROP["sleep"], .0, hips=3, chest=2, neck=2, head=-2); up = math.sin(math.pi * min(max(k, 0), 1))
     for s, y in SIDES:
-        p.put_paw(f"FrontPaw.{s}", x=.150 * k, y=-y * .010 * k, z=.015 * up); p.put_paw(f"BackPaw.{s}", x=(.13 - .30 * sploot) * k, y=y * (.045 + .02 * sploot) * k, z=.015 * up + .010 * sploot, pitch=-150 * sploot * k)
+        p.put_paw(f"FrontPaw.{s}", x=(.150 + 1.1 * S.TALL) * k, y=-y * .010 * k, z=.015 * up); p.put_paw(f"BackPaw.{s}", x=(.13 + .9 * S.TALL - (.30 + 1.6 * S.TALL) * sploot) * k, y=y * (.045 + .25 * S.TALL + .02 * sploot) * k, z=.015 * up + .010 * sploot, pitch=-150 * sploot * k)
     p.scale("Belly", y=1 + .07 * k, z=1 - .06 * k); p.scale("Body", y=1 + .03 * k); p.turn("Tail", pitch=-8 * k); return p
 
 def sleep_pose(k):
@@ -308,7 +308,7 @@ def land(t):
 
 def nose_down(p, k):
     """Front end down until the nose is near the floor."""
-    p.turn("Body", pitch=-5 * k); p.move("Body", z=-.018 * k, x=.015 * k); p.turn("Chest", pitch=-9 * k); p.turn("Neck", pitch=-34 * k); p.turn("Head", pitch=-2 * k); p.move("Head", x=.02 * k, z=-.075 * k)
+    p.turn("Body", pitch=(-5 - 45 * S.TALL) * k); p.move("Body", z=(-.018 - .45 * S.TALL) * k, x=.015 * k); p.turn("Chest", pitch=-9 * k); p.turn("Neck", pitch=-34 * k); p.turn("Head", pitch=-2 * k); p.move("Head", x=.02 * k, z=-.075 * k)
 EATING = 1.2
 def eat(t):
     p = Pose(); nose_down(p, 1.0); c = .5 - .5 * math.cos(TAU * t / .3); p.turn("Head", pitch=2.5 * math.sin(TAU * t / .3), yaw=4 * wave(t, EATING), roll=3 * wave(t, EATING, .2)); p.face(open_=.15 + .5 * c, squint=.45, ears=-.3); return p

@@ -154,6 +154,10 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   lag and bounce (small springs). Resting poses are lowered until the body touches the floor.
 - Tongue: out about half of the time when standing, sitting or lying, always in while walking,
   out while running and happy (owner's choice).
+- Second one: a slim black and tan Shiba (`Resources/Pets/shiba`, in the app since 2026-12-29).
+  Same bones and movements; `breeds.py` sets its step length and sitting angle, and `TALL` (how
+  much longer its legs are than the Corgi's) moves paws and nose where needed. The Golden still
+  uses the old Quaternius model.
 - Face bones: `Jaw`, `Tongue1/2`, `LidTop`, `LidLow` per eye (blink closes the top lid, a happy
   squint raises the low one, `joy` closes the eyes in an upward curve), `Ear.L/R`. Color is painted per vertex, alpha is gloss (eyes, nose).
 - Model format is now DFM2: 56 bytes per vertex, the last 4 are painted color and gloss.
@@ -165,7 +169,9 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   walking 2.5% CPU, idle 1.4%, running 2.4%, sleeping 0.6%, 199 to 202 MB (old dogs in the same
   setup: 192 to 196 MB). Memory is right at the 200 MB budget, so watch it when more own models
   are added.
-- Live check with the real mix (old Shiba and Golden, new Corgi), two displays: 193 MB, 2.6% CPU.
+- Live check with new Shiba, new Corgi and old Golden, laptop screen only: 187 MB, 1.4% CPU walking.
+  Two displays not measured with this mix yet (a second display added about 10 MB before).
+  Movement frames are kept in half precision to save memory.
 - `personality.bounce` must stay 0 for our own dogs: it lifts the whole dog, paws included.
 - To measure without touching the owner's settings or stats, run the optimized binary with
   `CFFIXED_USER_HOME=<temp folder>` and a settings.json that turns the watcher off.

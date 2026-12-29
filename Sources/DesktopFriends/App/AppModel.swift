@@ -256,7 +256,7 @@ final class AppModel {
     func showAbout() {
         NSApp.activate(ignoringOtherApps: true)
         let credits = NSAttributedString(
-            string: "Corgi made for this app. Other dog models and animations by Quaternius (quaternius.com), CC0.\nBark sounds by qubodup, Wdomino and renprowler (freesound.org), CC0.\nNo network, no tracking. Everything stays on this Mac.",
+            string: "Corgi and Shiba made for this app. Golden model and animations by Quaternius (quaternius.com), CC0.\nBark sounds by qubodup, Wdomino and renprowler (freesound.org), CC0.\nNo network, no tracking. Everything stays on this Mac.",
             attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits, .applicationName: "Desktop Friends"])
     }

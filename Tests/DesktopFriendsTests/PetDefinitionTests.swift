@@ -16,13 +16,22 @@ struct PetDefinitionTests {
             .sorted()
     }
 
+    /// The Golden still uses the old model with procedural poses.
+    @Test func goldenUsesProceduralPoses() throws {
+        let pet = try PetDefinition.load(from: Self.resources.appending(path: "Pets/golden/pet.json"))
+        #expect(pet.states["sit"]?.pose == "sit")
+        #expect(pet.poses["sit"] != nil)
+        #expect(pet.bones.tail == ["Tail1", "Tail2", "Tail3"])
+    }
+
     @Test func shibaParses() throws {
         let pet = try PetDefinition.load(from: Self.resources.appending(path: "Pets/shiba/pet.json"))
         #expect(pet.id == "shiba")
         #expect(pet.states["idle"]?.clip == "Idle")
         #expect(pet.states["walk"]?.clip == "Walk")
-        #expect(pet.states["sit"]?.pose == "sit")
-        #expect(pet.bones.tail == ["Tail1", "Tail2", "Tail3"])
+        #expect(pet.states["sit"]?.intro == "SitDown")
+        #expect(pet.states["idle"]?.introAfter?["sit"] == "SitUp")
+        #expect(pet.bones.tail == ["Tail"])
         #expect(pet.bones.tailWagAxis.count == 3)
     }
 

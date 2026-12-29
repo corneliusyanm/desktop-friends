@@ -12,7 +12,7 @@ struct ModelDataTests {
         #expect(model.jointCount == model.index.parents.count)
         #expect(model.indices.count == model.index.indexCount)
         #expect(model.vertices.count == model.index.vertexCount * ModelData.vertexStride)
-        #expect(model.frames.count == model.index.frameCount * model.jointCount)
+        #expect(model.frames.count == model.index.frameCount * model.jointCount * 10)
         #expect(model.indices.allSatisfy { Int($0) < model.index.vertexCount })
         #expect(!model.skinningJoints.isEmpty)
     }

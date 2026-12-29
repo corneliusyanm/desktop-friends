@@ -113,7 +113,7 @@ def trunk(p):
     d = su(d, shoulder(m), 0.06)
     for a, b, r in (((0.40, 0.045, 0.42), (0.455, 0.040, 0.335), .050), ((0.36, 0.115, 0.44), (0.390, 0.135, 0.350), .045),
                     ((0.43, 0.0, 0.50), (0.505, 0.0, 0.435), .050), ((-0.52 - BL, 0.085, 0.36), (-0.590 - BL, 0.100, 0.285), .045),
-                    ((-0.55 - BL, 0.055, 0.42), (-0.640 - BL, 0.065, 0.360), .045))[:5 if B["TAIL"] == "nub" else 3]:   # soft tufts
+                    ((-0.55 - BL, 0.055, 0.42), (-0.640 - BL, 0.065, 0.360), .045))[:5 if B["TAIL"] == "nub" else 0]:   # soft tufts
         b = tuple(x + (y - x) * .72 for x, y in zip(a, b))
         d = su(d, cap(m, (a[0], a[1], a[2] + Z), (b[0], b[1], b[2] + Z), r * 1.08, .020), 0.050)
     return d
@@ -272,7 +272,7 @@ def paint_shiba(P):
     curl = np.hypot(P[:, 0] - CURL_AT[0], P[:, 2] - CURL_AT[1])
     d = np.minimum.reduce([front, ell(P, (0.43, 0, 0.47 + Z), (0.19, 0.150, 0.30), ry=-20), ell(P, (-0.05, 0, 0.25 + Z), (0.62, 0.115 * G, 0.10)),
         P[:, 2] - 0.085, np.maximum(m[:, 1] - 0.100 * G, P[:, 2] - (0.26 + Z)), ell(m, (-0.58 - BL, 0.040, 0.40 + Z), (0.09, 0.075, 0.15)),
-        np.where((tail(P) < 0.02) & (P[:, 2] > CURL_AT[1] - 0.085), curl - 0.098, 9)])
+        np.where(tail(P) < 0.02, np.maximum(curl - 0.098, 0.022 - trunk(P)), 9)])
     b = layers(b, d, .024, .042)
     # head: a mask of coat over the forehead and down the bridge of the nose
     cheeks = np.minimum.reduce([ell(hm, (0.075, 0.120, -0.078), (0.120, 0.090, 0.062)), ell(h, (0.160, 0, -0.125), (0.150, 0.120, 0.070)),

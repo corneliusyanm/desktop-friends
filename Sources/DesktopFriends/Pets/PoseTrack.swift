@@ -29,9 +29,9 @@ struct PoseTrack {
         let i0 = Int(position)
         let i1 = min(i0 + 1, last)
         let w = Float(position - Double(i0))
-        let a = model.frame(i0), b = model.frame(i1)
         for j in 0..<joints {
-            pose[j] = w == 0 ? a[a.startIndex + j] : JointPose.mix(a[a.startIndex + j], b[b.startIndex + j], w)
+            let a = model.pose(frame: i0, joint: j)
+            pose[j] = w == 0 ? a : JointPose.mix(a, model.pose(frame: i1, joint: j), w)
         }
     }
 }

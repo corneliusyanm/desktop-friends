@@ -12,7 +12,7 @@ import openvdb as vdb
 import shape as S
 
 out, *rest = sys.argv[sys.argv.index("--") + 1:]
-TRIS = int(rest[0]) if rest else 25000
+TRIS = int(rest[0]) if rest else S.B["TRIS"]
 F = np.float32
 
 def grid_mesh(f, lo, hi, step):
@@ -63,7 +63,7 @@ inhead = 1 - S.sm(-.03, .05, S.head(h) * S.HEAD - S.body(P))
 g, xr, _ = S.mouth(h); o, a = S.eye_opening(hm)
 detail = np.maximum((1 - S.sm(.004, .020, np.abs(g))) * (xr > -.02) * (np.abs(h[:, 1]) < .11), (1 - S.sm(.004, .020, np.abs(o))) * (a > 0) * (S.ln(hm - S.A(*S.EYE_AT)) < .055))
 # Colors live on the points, so keep more of them where the paint changes.
-C = S.paint(P); e = np.concatenate([Q[:, [0, 1]], Q[:, [1, 2]]]); change = np.zeros(len(P))
+C = np.clip(S.paint(P), 0, 1)**(1 / 2.2 if "TAN" in S.B else 1); e = np.concatenate([Q[:, [0, 1]], Q[:, [1, 2]]]); change = np.zeros(len(P))
 np.maximum.at(change, e[:, 0], np.abs(C[e[:, 0]] - C[e[:, 1]]).max(1)); np.maximum.at(change, e[:, 1], change[e[:, 0]])
 edge = S.sm(.008, .045, change)
 P, T = decimate(P, Q, TRIS, np.clip(0.30 * inhead + detail * inhead + 0.55 * edge, 0, 1))
@@ -106,7 +106,7 @@ for name, s in (("L", 1), ("R", -1)):
     for bone, sg in (("LidTop", 1), ("LidLow", -1)):
         ang = lambda d, sg=sg: np.degrees(np.arctan2(d[:, 2] * sg, d[:, 0]))
         def color(d, ang=ang):
-            w = (1 - S.sm(-44, -34, ang(d)))[:, None]; return S.lin(S.COAT) * (1 - w) + S.lin(S.DARK) * w
+            w = (1 - S.sm(-44, -34, ang(d)))[:, None]; return S.lin(S.COAT) * (1 - w) + S.lin(S.B.get("LASH", S.DARK)) * w
         ball(c, [(.0342 if sg > 0 else .0349) * e] * 3, B, color, 0, f"{bone}.{name}", keep=lambda d, ang=ang: (ang(d) > -50) & (ang(d) < 125), rings=24, segs=20)
 
 n = 0; idx = []
