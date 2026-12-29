@@ -11,7 +11,8 @@
       "introAfter": {
         "sit": "SitUp",
         "lie": "LieUp",
-        "sleep": "LieUp"
+        "sleep": "LieUp",
+        "groom": "SitUp"
       }
     },
     "lookAround": {
@@ -35,7 +36,8 @@
       "intro": "LieDown",
       "introAfter": {
         "sit": "SitToLie",
-        "sleep": "WakeUp"
+        "sleep": "WakeUp",
+        "groom": "SitToLie"
       }
     },
     "sleep": {
@@ -68,6 +70,10 @@
     "land": {
       "clip": "Land",
       "loop": false
+    },
+    "groom": {
+      "clip": "Groom",
+      "intro": "SitDown"
     }
   },
   "poses": {},
@@ -109,14 +115,15 @@
     ]
   },
   "personality": {
-    "restfulness": 0.45,
-    "zoomies": 0.08,
+    "restfulness": 0.5,
+    "zoomies": 0.16,
     "roaming": 0.9,
     "sleepiness": 0.5,
     "curiosity": 0.25,
     "affection": 0.1,
     "bounce": 0.0,
-    "drama": 1.7
+    "drama": 1.7,
+    "grooming": 0.35
   },
   "sounds": {
     "bark": "bark-shiba.wav"

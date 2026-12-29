@@ -104,10 +104,11 @@ def toes(d, m, px):
 
 def trunk(p):
     m = mir(p); Z, G, BL = DROP, GIRTH, SHORT
-    d = cap(p, (-0.40 - BL, 0, 0.475 + Z), (-0.12, 0, 0.48 + Z), 0.185 * G, 0.180 * G)
-    d = su(d, cap(p, (-0.12, 0, 0.48 + Z), (0.20, 0, 0.475 + Z), 0.182 * G, 0.208 * G), 0.10)
+    w = B["WAIST"]; lift = 0.25 * (1 - w)                                                      # a slim waist sits a little higher
+    d = cap(p, (-0.40 - BL, 0, 0.475 + Z), (-0.12, 0, 0.48 + Z + lift * .3), 0.185 * G, 0.180 * G * w)
+    d = su(d, cap(p, (-0.12, 0, 0.48 + Z + lift * .3), (0.20, 0, 0.475 + Z), 0.182 * G * w, 0.208 * G), 0.10)
     d = su(d, ell(p, (0.30, 0, 0.465 + Z), (0.165, 0.185 * G, 0.205 * DEEP), ry=-18), 0.10)          # chest
-    d = su(d, ell(p, (-0.07, 0, 0.400 + Z), (0.29, 0.205 * G, 0.205 * DEEP)), 0.09)                  # belly
+    if B["BELLY"]: d = su(d, ell(p, (-0.07, 0, 0.400 + Z), (0.29, 0.205 * G, 0.205 * DEEP)), 0.09)                  # belly
     d = su(d, ell(p, (-0.40 - BL, 0, 0.465 + Z), (0.185, 0.195 * G, 0.215 * DEEP)), 0.08)            # round bum
     d = su(d, thigh(m), 0.07)
     if B["TAIL"] == "nub": d = su(d, ell(m, (-0.505, 0.066, 0.42 + Z), (0.090, 0.080, 0.130), ry=-8), 0.05)   # fluffy pants
@@ -125,9 +126,9 @@ def shoulder(m): return ell(m, (0.205, 0.118 * GIRTH, 0.42 + DROP), (0.105, 0.07
 
 def neck(p):
     b = tuple(from_head(-0.060, 0, -0.040)); Z = DROP
-    d = cap(p, (0.225, 0, 0.545 + Z), b, 0.200 * GIRTH, 0.146 * HEAD)
-    d = su(d, ell(p, (0.375, 0, 0.600 + Z), (0.125, 0.170 * GIRTH, 0.170), ry=-25), 0.09)
-    return su(d, ell(mir(p), (0.345, 0.085, 0.660 + Z), (0.095, 0.090, 0.125), ry=-20), 0.07)
+    d = cap(p, (0.225, 0, 0.545 + Z), b, 0.200 * GIRTH * B["NECK"], 0.146 * HEAD * B["NECK"])
+    d = su(d, ell(p, (0.375, 0, 0.600 + Z), (0.125 * B["NECK"], 0.170 * GIRTH, 0.170 * B["NECK"]), ry=-25), 0.09)
+    return su(d, ell(mir(p), (0.345, 0.085, 0.660 + Z), (0.095 * B["NECK"], 0.090 * B["NECK"], 0.125 * B["NECK"]), ry=-20), 0.07)
 
 NUB_AT = (-0.575 - SHORT - 0.030, 0, 0.575 + DROP + 0.030)
 CURL_AT = (-0.405 - SHORT, 0.475 + DROP + 0.185 * GIRTH + 0.090)      # middle of the curl (x, z)

@@ -109,6 +109,8 @@ struct DogBehavior {
     private var alertActive = false
     private var watchingViewer = false
     private var landed = false
+    /// This time sitting down is for cleaning itself.
+    private var grooming = false
     /// Sitting and staring (watcher step two), not just standing alert.
     private var staring = false
     /// What to do on reaching the walk target, when it is not the usual idle or sit.
@@ -310,6 +312,9 @@ struct DogBehavior {
         case .run:
             return DogLook(animation: "run", attention: .none, faceViewer: 0, wag: 0.6, framesPerSecond: fast)
         case .sit:
+            if grooming, !watchingViewer {
+                return DogLook(animation: "groom", attention: .none, faceViewer: 0.6, wag: 0.05, framesPerSecond: calm)
+            }
             return DogLook(animation: "sit", attention: watchingViewer ? .viewer : .none,
                            faceViewer: watchingViewer ? 1 : 0.6, wag: watchingViewer ? 0.5 : 0.2, framesPerSecond: calm)
         case .lie:
@@ -359,6 +364,7 @@ struct DogBehavior {
         }
         eating = false
         landed = false
+        grooming = next == .sit && personality.grooming > 0 && !alertActive && rng.chance(personality.grooming)
         if next != .lookAtCursor { cursorLeftAt = nil }
         state = next
         timeInState = 0

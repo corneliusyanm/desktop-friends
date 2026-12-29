@@ -162,6 +162,10 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   sides, cheek edges, throat and two chest patches, tan lower legs, lean body, sturdy legs and
   paws. When it sits or lies, the back feet lie flat up to the heel (`flat`, `HEEL` in breeds.py);
   upright feet tore the skin, because long legs have no room to fold under a slim body.
+- Breeds move differently: `STYLES` in `motion.py` replaces clips per breed. The Shiba trots
+  (diagonal pairs), folds its ears out sideways when happy ("airplane ears"), gives side-eye, pants
+  little, complains when held, sleeps curled up, and sometimes cleans a paw like a cat when it sits
+  (`personality.grooming`, state `groom`).
 - Face bones: `Jaw`, `Tongue1/2`, `LidTop`, `LidLow` per eye (blink closes the top lid, a happy
   squint raises the low one, `joy` closes the eyes in an upward curve), `Ear.L/R`. Color is painted per vertex, alpha is gloss (eyes, nose).
 - Model format is now DFM2: 56 bytes per vertex, the last 4 are painted color and gloss.

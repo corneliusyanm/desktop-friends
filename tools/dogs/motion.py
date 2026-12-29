@@ -44,6 +44,7 @@ class Pose:
         n = len(N); self.rot = [np.eye(3) for _ in range(n)]; self.off = np.zeros((n, 3)); self.size = np.ones((n, 3))
         self.hang = 0.0        # 1: paws are carried by the body instead of standing on the floor
         self.tongue_out = 0.0
+        self.elbows_up = 0.0   # 1: front legs fold up into the chest instead of down
         self.flat = 0.0        # 1: the back feet lie flat on the floor up to the heel, as when sitting
         self.paw = {f"{f}Paw.{s}": (REST[N[f"{f}Paw.{s}"]].copy(), 0.0) for f in ("Front", "Back") for s, _ in SIDES}
     def turn(self, bone, **k): self.rot[N[bone]] = self.rot[N[bone]] @ turn(**k)
@@ -93,7 +94,8 @@ class Pose:
                 d = goal - T[up]; far = np.linalg.norm(d); u = d / far
                 grow = min(max(far / ((la + lb) * 0.985), 1), 1.3); a, b, la, lb = a * grow, b * grow, la * grow, lb * grow   # legs may stretch a little
                 reach[lo] = reach[end] = grow; dist = np.clip(far, abs(la - lb) + 1e-4, (la + lb) * 0.9995)
-                bend = base @ np.array([-1.0 if f == "Front" else 1.0, 0, 0]); bend = bend - u * (bend @ u); bend /= np.linalg.norm(bend)
+                e = self.elbows_up; swing = (1 if s == "L" else -1) * 4 * e * (1 - e)                 # around the outside, so it never flips
+                bend = base @ (np.array([-1.0, swing, 1.6 * e]) if f == "Front" else np.array([1.0, 0, 0])); bend = bend - u * (bend @ u); bend /= np.linalg.norm(bend)
                 c = (la * la + dist * dist - lb * lb) / (2 * la * dist); knee = u * la * c + bend * la * math.sqrt(max(1 - c * c, 0))
                 tip = T[up] + u * dist; place(up, align(a, knee) @ base); place(lo, align(b, u * dist - knee) @ base, at=T[up] + knee)
                 if f == "Back": place(end, Rh, at=tip)
@@ -331,11 +333,75 @@ def bow(t):
     for n, k in SIDES: p.put_paw(f"FrontPaw.{n}", x=.115, y=k * .02); p.put_paw(f"BackPaw.{n}", x=-.01, y=k * .01)
     p.face(open_=1, tongue=1, squint=.42, ears=.5, pant=.8 * s); return p
 
+# --- The Shiba's own ways: light on its feet, proud, a bit cat-like. Replaces clips of the same name.
+def shiba_trot(t):
+    """Diagonal pairs, springy, head still and high."""
+    p = Pose(); u = t / STEP; slow = math.sin(TAU * u / 4)
+    for name, f in (("BackPaw.L", 0), ("FrontPaw.R", .03), ("BackPaw.R", .5), ("FrontPaw.L", .53)): paw_path(p, name, (u - f) % 1.0, .54, STRIDE, .062 if name[0] == "B" else .072, fold=46)
+    s = lambda f=0: math.sin(TAU * (u - f)); c2 = lambda f=0: math.cos(2 * TAU * (u - f))
+    p.move("Body", z=-.010 - .012 * c2(.10), y=.004 * s(.1)); p.turn("Body", roll=-1.2 * s(.1), pitch=.6 * c2(.3)); p.turn("Hips", roll=2.0 * s(.05), yaw=-2.4 * s(.3)); p.turn("Chest", yaw=1.8 * s(.5), roll=-1.2 * s(.2))
+    p.turn("Neck", pitch=3 + .8 * c2(.3)); p.turn("Head", pitch=-1 - 1.0 * c2(.35), yaw=5 * slow); p.turn("Tail", pitch=4 * c2(.22), yaw=3 * s(.2)); p.face(open_=0, squint=.22, blink=blinks(t, .9)); return p
+
+def shiba_idle(t):
+    """Stands proud and still. Pants only now and then, and looks away as if it has better things to do."""
+    p = Pose(); pant = hold(t, 8.6, 11.4, .4); breathe(p, t, 3.0, .8); side = steps(t, [(0.6, 1), (5.8, -.8)], IDLE, .9)
+    p.move("Body", y=.009 * side); p.turn("Body", roll=-1.0 * side); p.turn("Hips", roll=1.6 * side)
+    away = steps(t, [(2.0, -26), (4.6, 6), (5.0, -26), (7.6, 0)], IDLE, .3); p.turn("Neck", yaw=.45 * away, pitch=2); p.turn("Head", yaw=.55 * away, pitch=steps(t, [(2.0, 5), (4.6, 0), (5.0, 6), (7.6, 0)], IDLE, .3))
+    happy_pant(p, t, pant, squint=.22 + .22 * pant + .20 * hold(t, 2.1, 7.5, .3), blink=blinks(t, .8, 2.05, 4.62, 7.65, 11.5), ears=.35 * hold(t, 4.5, 5.1, .15))
+    p.turn("Ear.R", pitch=-10 * bump(t, 3.4, .16)); return p
+
+def shiba_side_eye(t):
+    """Turns its head away, checks on you from the corner of its eye, turns away again."""
+    p = Pose(); breathe(p, t, 3.0, .8); a = steps(t, [(0.3, 44), (2.4, 18), (3.3, 46), (5.3, 0)], LOOK, .36)
+    p.turn("Neck", yaw=.45 * a, pitch=4); p.turn("Head", yaw=.55 * a, pitch=steps(t, [(0.3, 7), (2.4, -1), (3.3, 8), (5.3, 0)], LOOK, .36), roll=-5 * hold(t, 2.4, 3.3, .3))
+    p.face(open_=0, squint=.50 * hold(t, .3, 5.4, .3) + .1, blink=blinks(t, .42, 3.4, 5.4), ears=.3); return p
+
+def shiba_happy(t):
+    """Airplane ears: folded out to the sides, eyes shut, chin up, rocking softly."""
+    p = Pose(); w = math.sin(TAU * t / 1.2); breathe(p, t, 1.2, .6); p.turn("Head", pitch=11 + 1.5 * w, roll=5 * math.sin(TAU * t / 2.4)); p.turn("Neck", pitch=3); p.turn("Hips", yaw=4 * w); p.move("Body", y=.006 * w)
+    p.face(open_=0, joy=1)
+    for s, k in SIDES: p.turn(f"Ear.{s}", roll=-k * (58 + 3 * w), pitch=22)
+    return p
+
+def shiba_held(t):
+    """Complains when picked up: goes stiff, tells you about it, then sulks."""
+    p = Pose(); p.hang = 1.0; cry = hold(t, .15, 1.35, .14); w = math.sin(TAU * t / .6) * cry
+    p.turn("Body", pitch=20 - 4 * cry, roll=2.5 * w); p.turn("Hips", pitch=8, yaw=5 * w); p.turn("Neck", pitch=-4 + 10 * cry); p.turn("Head", pitch=-8 + 18 * cry, yaw=-24 * (1 - cry) * ease((t - 1.5) / .4) * ease((3.0 - t) / .4))
+    for f, x in (("Front", .05), ("Back", -.05)):
+        for n, k in SIDES: p.put_paw(f"{f}Paw.{n}", x=x * (.4 + cry) + .010 * w * k, y=k * .02 * cry, z=-.02 + .02 * cry, pitch=-18 + 26 * cry)
+    p.face(open_=1.15 * cry, squint=.35, joy=.75 * cry, ears=-2.2 * cry - .6); return p
+
+GROOM = 4.0
+def groom(t):
+    """Sits and cleans a front paw like a cat."""
+    p = sit_pose(1.0); breathe(p, t, 2.0); on = hold(t, .3, 3.6, .4); lick = math.sin(TAU * t * 2.2)
+    p.put_paw("FrontPaw.R", x=.250 * on, y=.085 * on, z=(.500 + .016 * lick) * on, pitch=-12 * on); p.turn("Chest", roll=-3 * on, yaw=-3 * on)
+    p.turn("Neck", pitch=-22 * on, yaw=-7 * on); p.turn("Head", pitch=(-15 + 5 * lick) * on, yaw=-7 * on, roll=7 * on); p.face(open_=.42 * on, tongue=on * (.55 + .35 * lick), joy=.8 * on, squint=.2, ears=-.3 * on); return p
+
+def curl_pose(k):
+    """From lying to curled up like a cinnamon roll: back in an arc, head resting by the back paws."""
+    p = lie_pose(1.0); p.hang = min(k * 1.5, 1); e = ease(k); p.flat = 1.0; p.elbows_up = e
+    p.turn("Body", roll=-14 * e); p.move("Body", z=-CURL_DROP * e)
+    p.turn("Hips", yaw=46 * e, pitch=-3 * e); p.turn("Chest", yaw=-44 * e, pitch=-6 * e); p.turn("Neck", yaw=-44 * e, pitch=-34 * e); p.turn("Head", yaw=-34 * e, pitch=20 * e, roll=10 * e); p.move("Head", z=-.13 * e, x=.02 * e)
+    for s, y in SIDES:                                          # legs tucked in front of the belly
+        a, _ = p.paw[f"FrontPaw.{s}"]; b, _ = p.paw[f"BackPaw.{s}"]; up = DROP["lie"] + .015
+        p.paw[f"FrontPaw.{s}"] = (a * (1 - e) + (REST[N[f"FrontPaw.{s}"]] + (.10, -.02 - y * .03, up + .02)) * e, 0)
+        p.paw[f"BackPaw.{s}"] = (b * (1 - e) + (REST[N[f"BackPaw.{s}"]] + (.20, -.05, up)) * e, 0)
+    p.scale("Tail", x=1 - .10 * e, z=1 - .10 * e); p.turn("Tail", pitch=-34 * e, yaw=24 * e, roll=-30 * e); p.scale("Belly", y=1, z=1); return p
+CURL_DROP = 0.0
+
+STYLES = {"shiba": dict(Walk=(shiba_trot, 4 * STEP, True), Idle=(shiba_idle, IDLE, True), LookAround=(shiba_side_eye, LOOK, True), Happy=(shiba_happy, 2.4, True), Held=(shiba_held, 3.2, True), Groom=(groom, GROOM, True))}
+if S.B["STYLE"] == "shiba": sleep_pose = curl_pose
+
 # Lower each resting pose until the body just touches the floor.
 def points(*bones): return np.nonzero((D["W"][:, 0] > 0) & np.isin(D["J"][:, 0], [N[b] for b in bones]))[0]
 trunk_ = points("Hips", "Body", "Belly", "Chest")
-for key, make, pick in (("sit", lambda: sit_pose(1.0), trunk_[D["P"][trunk_, 0] < -.15]), ("lie", lambda: lie_pose(1.0), trunk_), ("sleep", lambda: sleep_pose(1.0), trunk_)):
+rest = [("sit", lambda: sit_pose(1.0), trunk_[D["P"][trunk_, 0] < -.15]), ("lie", lambda: lie_pose(1.0), trunk_)]
+if S.B["STYLE"] != "shiba": rest.append(("sleep", lambda: sleep_pose(1.0), trunk_))          # the Shiba's curl is lowered below
+for key, make, pick in rest:
     for _ in range(12): DROP[key] += float(np.percentile(skin_points(make(), pick)[:, 2], .5)) + .006
+    for _ in range(12): CURL_DROP += float(np.percentile(skin_points(sleep_pose(1.0), trunk_)[:, 2], 1)) + .010
+
 # --- Follow-through: soft parts lag behind and bounce, worked out like small weights on springs.
 def follow(poses, loop):
     dt, sub = 1 / FPS, 8; n = len(poses); solved = [p.solve() for p in poses]
@@ -366,6 +432,8 @@ CLIPS = [("Idle", idle, IDLE, True), ("LookAround", look_around, LOOK, True), ("
          ("LieDown", lie_down, .9, False), ("SitToLie", sit_to_lie, .9, False), ("Lie", lie, LYING, True), ("LieUp", lie_up, .8, False),
          ("FallAsleep", fall_asleep, 2.0, False), ("Sleep", sleep, 8.0, True), ("WakeUp", wake_up, 1.0, False),
          ("Bark", bark, BARK, True), ("Alert", alert, ALERT, True), ("Happy", happy, HAPPY, True), ("Held", held, HELD, True), ("Falling", falling, 1.6, True), ("Land", land, LAND, False), ("Eat", eat, EATING, True), ("Bow", bow, BOW, True)]
+own = dict(STYLES.get(S.B["STYLE"], {}))
+CLIPS = [(n, *own.pop(n)) if n in own else (n, *rest) for n, *rest in CLIPS] + [(n, *v) for n, v in own.items()]
 
 # --- Write model.bin and model.json (y up: x, z, -y)
 Y = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)

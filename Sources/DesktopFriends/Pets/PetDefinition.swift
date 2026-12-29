@@ -108,6 +108,8 @@ struct PetDefinition: Decodable, Equatable, Sendable {
         var bounce: Double = 0
         /// How big the bark is (1 = normal).
         var drama: Double = 1
+        /// Chance to clean itself like a cat when it sits down (needs a "groom" state).
+        var grooming: Double = 0
 
         init() {}
 
@@ -122,10 +124,11 @@ struct PetDefinition: Decodable, Equatable, Sendable {
             affection = try c.decodeIfPresent(Double.self, forKey: .affection) ?? defaults.affection
             bounce = try c.decodeIfPresent(Double.self, forKey: .bounce) ?? defaults.bounce
             drama = try c.decodeIfPresent(Double.self, forKey: .drama) ?? defaults.drama
+            grooming = try c.decodeIfPresent(Double.self, forKey: .grooming) ?? defaults.grooming
         }
 
         private enum CodingKeys: String, CodingKey {
-            case restfulness, zoomies, roaming, sleepiness, curiosity, affection, bounce, drama
+            case restfulness, zoomies, roaming, sleepiness, curiosity, affection, bounce, drama, grooming
         }
     }
 
