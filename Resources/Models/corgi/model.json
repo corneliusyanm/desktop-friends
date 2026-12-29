@@ -4,9 +4,9 @@
  "fps": 30,
  "frameCount": 2226,
  "timelineDuration": 74.2,
- "vertexCount": 15470,
- "indexCount": 86532,
- "triangles": 28844,
+ "vertexCount": 14506,
+ "indexCount": 86148,
+ "triangles": 28716,
  "bounds": {
   "min": [
    -0.6130291819572449,
@@ -80,16 +80,16 @@
   17,
   18,
   2,
-  20,
-  21,
-  22,
+  2,
+  2,
+  2,
   3,
   24,
   25,
   2,
-  27,
-  28,
-  29
+  2,
+  2,
+  2
  ],
  "clips": [
   {

@@ -66,7 +66,9 @@ enum Shaders {
         float wrap = saturate(dot(n, l) * 0.5 + 0.5);
         float diffuse = wrap * wrap;
         float3 ambient = mix(frame.groundColor.rgb, frame.skyColor.rgb, saturate(n.y * 0.5 + 0.5));
-        float rim = pow(1.0 - saturate(dot(n, v)), frame.rim.w);
+        // Rim light on edges only, not on surfaces that face away (the inside of the mouth).
+        float facing = dot(n, v);
+        float rim = pow(1.0 - saturate(facing), frame.rim.w) * saturate((facing + 0.25) * 4.0);
         float3 h = normalize(l + v);
         float sheen = pow(saturate(dot(n, h)), frame.specular.y) * frame.specular.x;
         float3 color = in.color * (ambient + frame.keyColor.rgb * diffuse) + frame.rim.rgb * rim * (1.0 - 0.6 * in.gloss) + sheen;

@@ -67,7 +67,7 @@ C = np.clip(S.paint(P), 0, 1)**(1 / 2.2 if "TAN" in S.B else 1); e = np.concaten
 np.maximum.at(change, e[:, 0], np.abs(C[e[:, 0]] - C[e[:, 1]]).max(1)); np.maximum.at(change, e[:, 1], change[e[:, 0]])
 edge = S.sm(.008, .045, change)
 P, T = decimate(P, Q, TRIS, np.clip(0.30 * inhead + detail * inhead + 0.55 * edge, 0, 1))
-W = S.face_weights(P, smooth(S.body_weights(P), T, len(P), 6))
+W = S.face_weights(P, smooth(S.body_weights(P), T, len(P), S.B.get("SOFT", 6)))
 parts.append((P, T, normals(S.skin, P), S.paint(P), np.zeros(len(P)), W))
 
 # Tongue: the tip has its own bone
@@ -103,11 +103,15 @@ for name, s in (("L", 1), ("R", -1)):
         flatly = np.array([out_ / np.linalg.norm(out_), np.cross(up, out_ / np.linalg.norm(out_)), up])        # lies on the eye
         ball(c + out_ * e * .985, [.0012, r * e, r * e], flatly, "FFFFFF", 2.0, "Head", rings=4, segs=10)
     # Lids: shells that turn around the eye's side axis. Built closed; motion.py opens them.
+    # Made as a grid whose first row is the lid's edge, so the closed eye is one clean curve.
     for bone, sg in (("LidTop", 1), ("LidLow", -1)):
-        ang = lambda d, sg=sg: np.degrees(np.arctan2(d[:, 2] * sg, d[:, 0]))
-        def color(d, ang=ang):
-            w = (1 - S.sm(-44, -34, ang(d)))[:, None]; return S.lin(S.COAT) * (1 - w) + S.lin(S.B.get("LASH", S.DARK)) * w
-        ball(c, [(.0342 if sg > 0 else .0349) * e] * 3, B, color, 0, f"{bone}.{name}", keep=lambda d, ang=ang: (ang(d) > -50) & (ang(d) < 125), rings=24, segs=20)
+        up = np.radians([-50, -44, -39, -34, -26, -14, 2, 20, 40, 62, 86, 110, 128]); across = np.radians(np.linspace(-84, 84, 17))
+        U, A = np.meshgrid(up, across, indexing="ij"); d = np.stack([np.cos(A) * np.cos(U), np.sin(A), sg * np.cos(A) * np.sin(U)], -1).reshape(-1, 3)
+        rows, cols = U.shape; q = (np.arange(rows - 1)[:, None] * cols + np.arange(cols - 1)).ravel()
+        t = np.concatenate([np.stack([q, q + 1, q + cols], 1), np.stack([q + 1, q + cols + 1, q + cols], 1)])
+        edge = (1 - S.sm(-43, -36, np.degrees(U).ravel()))[:, None]; lash = S.lin(S.B.get("LASH", S.DARK))
+        p = d * (.0342 if sg > 0 else .0349) * e @ B + c; n_ = d @ B; n_ /= np.linalg.norm(n_, axis=1, keepdims=True)
+        parts.append(((S.HEAD_AT + p * S.HEAD).astype(F), t, n_, S.lin(S.COAT) * (1 - edge) + lash * edge, np.zeros(len(d)), one(len(d), f"{bone}.{name}")))
 
 n = 0; idx = []
 for p in parts: idx.append(p[1] + n); n += len(p[0])

@@ -44,6 +44,7 @@ class Pose:
         n = len(N); self.rot = [np.eye(3) for _ in range(n)]; self.off = np.zeros((n, 3)); self.size = np.ones((n, 3))
         self.hang = 0.0        # 1: paws are carried by the body instead of standing on the floor
         self.tongue_out = 0.0
+        self.flat = 0.0        # 1: the back feet lie flat on the floor up to the heel, as when sitting
         self.paw = {f"{f}Paw.{s}": (REST[N[f"{f}Paw.{s}"]].copy(), 0.0) for f in ("Front", "Back") for s, _ in SIDES}
     def turn(self, bone, **k): self.rot[N[bone]] = self.rot[N[bone]] @ turn(**k)
     def move(self, bone, x=0, y=0, z=0): self.off[N[bone]] += (x, y, z)
@@ -69,10 +70,11 @@ class Pose:
         """Global turns and positions, with legs bent so the paws reach their spots."""
         n = len(N); G = [None] * n; T = np.zeros((n, 3)); L = [None] * n; O = np.zeros((n, 3))
         size = np.ones((n, 3)); reach = np.ones(n)
-        def place(i, g=None):
+        def place(i, g=None, at=None):
             p = S.PARENTS[i]
             if p < 0: G[i] = self.rot[i]; T[i] = REST[i] + self.off[i]; L[i] = G[i]; O[i] = T[i]; return
-            O[i] = (REST[i] - REST[p]) * reach[i] + self.off[i]; T[i] = T[p] + G[p] @ (O[i] * size[p])
+            if at is None: O[i] = (REST[i] - REST[p]) * reach[i] + self.off[i]; T[i] = T[p] + G[p] @ (O[i] * size[p])
+            else: T[i] = at; O[i] = (G[p].T @ (at - T[p])) / size[p]
             G[i] = G[p] @ self.rot[i] if g is None else g; L[i] = G[p].T @ G[i]
         for i, name in enumerate(S.NAMES):
             size[i] = self.size[i]
@@ -85,7 +87,7 @@ class Pose:
                     b = N["Chest" if f == "Front" else "Hips"]; carried = T[b] + G[b] @ (target - REST[b])
                     target = target * (1 - self.hang) + carried * self.hang; Rp = align(np.array([1.0, 0, 0]), (1 - self.hang) * Rp[:, 0] + self.hang * (G[b] @ Rp)[:, 0])
                 up, lo = N[f"{f}Upper.{s}"], N[f"{f}Lower.{s}"]; end = N[paw] if f == "Front" else N[f"BackHock.{s}"]
-                goal = target if f == "Front" else target + Rp @ (REST[end] - REST[N[paw]])
+                Rh = Rp @ turn(pitch=S.B.get("HEEL", 0) * self.flat); goal = target if f == "Front" else target + Rh @ (REST[end] - REST[N[paw]])
                 place(up); base = G[S.PARENTS[up]]
                 a, b = base @ (REST[lo] - REST[up]), base @ (REST[end] - REST[lo]); la, lb = np.linalg.norm(a), np.linalg.norm(b)
                 d = goal - T[up]; far = np.linalg.norm(d); u = d / far
@@ -93,9 +95,9 @@ class Pose:
                 reach[lo] = reach[end] = grow; dist = np.clip(far, abs(la - lb) + 1e-4, (la + lb) * 0.9995)
                 bend = base @ np.array([-1.0 if f == "Front" else 1.0, 0, 0]); bend = bend - u * (bend @ u); bend /= np.linalg.norm(bend)
                 c = (la * la + dist * dist - lb * lb) / (2 * la * dist); knee = u * la * c + bend * la * math.sqrt(max(1 - c * c, 0))
-                place(up, align(a, knee) @ base); place(lo, align(b, u * dist - knee) @ base)
-                if f == "Back": place(end, Rp @ np.eye(3))
-                place(N[paw], Rp)
+                tip = T[up] + u * dist; place(up, align(a, knee) @ base); place(lo, align(b, u * dist - knee) @ base, at=T[up] + knee)
+                if f == "Back": place(end, Rh, at=tip)
+                place(N[paw], Rp, at=tip + (Rh @ (REST[N[paw]] - REST[end]) if f == "Back" else 0))
         return G, T, L, O
 
 def skin_points(pose, pick):
@@ -198,19 +200,23 @@ def drop_to(k, pitch, drop, dx, hips=0, chest=0, neck=0, head=0, dip=0.0):
 DROP = dict(sit=.12, lie=.12, sleep=.12, bow=.0)
 def sit_pose(k, dip=0.0):
     p = drop_to(k, S.B["SIT_PITCH"], DROP["sit"], .075, hips=20, chest=9, neck=-9 + 4 * dip, head=-17 + 2 * dip, dip=dip); up = math.sin(math.pi * min(max(k, 0), 1))
-    for s, y in SIDES: p.put_paw(f"BackPaw.{s}", x=(.155 + 1.0 * S.TALL) * k, y=y * (.035 + .25 * S.TALL) * k, z=.018 * up); p.put_paw(f"FrontPaw.{s}", x=.012 * k, y=-y * .012 * k)
+    p.flat = k
+    if S.B.get("HEEL"):                                      # round thighs over the folded legs, lower legs tucked inside
+        for s, _ in SIDES: p.scale(f"BackUpper.{s}", x=1 + .30 * k, y=1 + .45 * k, z=1 + .20 * k); p.scale(f"BackLower.{s}", x=1 - .35 * k, y=1 - .35 * k)
+    for s, y in SIDES: p.put_paw(f"BackPaw.{s}", x=(.155 + S.B.get("SIT_PAW", 0)) * k, y=y * (.035 + .22 * S.TALL) * k, z=.018 * up); p.put_paw(f"FrontPaw.{s}", x=.012 * k, y=-y * .012 * k)
     p.turn("Tail", pitch=-20 * k); p.scale("Belly", y=1 + .05 * k, z=1 + .02 * k); p.move("Belly", z=-.012 * k, x=-.01 * k); return p
 
 def lie_pose(k, sploot=0.0):
     """Belly on the floor, front paws ahead. `sploot`: back legs stretched out behind, corgi style."""
     p = drop_to(k, 1.5, DROP["lie"] if sploot < .5 else DROP["sleep"], .0, hips=3, chest=2, neck=2, head=-2); up = math.sin(math.pi * min(max(k, 0), 1))
+    p.flat = k * (1 - sploot)
     for s, y in SIDES:
         p.put_paw(f"FrontPaw.{s}", x=(.150 + 1.1 * S.TALL) * k, y=-y * .010 * k, z=.015 * up); p.put_paw(f"BackPaw.{s}", x=(.13 + .9 * S.TALL - (.30 + 1.6 * S.TALL) * sploot) * k, y=y * (.045 + .25 * S.TALL + .02 * sploot) * k, z=.015 * up + .010 * sploot, pitch=-150 * sploot * k)
     p.scale("Belly", y=1 + .07 * k, z=1 - .06 * k); p.scale("Body", y=1 + .03 * k); p.turn("Tail", pitch=-8 * k); return p
 
 def sleep_pose(k):
     """From lying to asleep: the chin sinks to the floor and the back legs slide out."""
-    p = lie_pose(1.0, sploot=ease(k)); p.turn("Neck", pitch=-31 * k); p.turn("Head", pitch=27 * k, roll=7 * k, yaw=6 * k); p.move("Head", z=-.175 * k, x=.03 * k); return p
+    p = lie_pose(1.0, sploot=ease(k)); n, h, z = S.B.get("SLEEP_NECK", (-31, 27, .175)); p.turn("Neck", pitch=n * k); p.turn("Head", pitch=h * k, roll=7 * k, yaw=6 * k); p.move("Head", z=-z * k, x=.03 * k); return p
 
 SIT_IN = 0.8
 def sit_down(t):
@@ -237,7 +243,7 @@ def sit_to_lie(t):
     u = t / .9; k = ease(u / .92); a, b = sit_pose(1 - k), lie_pose(k); p = Pose()
     for q, w in ((a, 1 - k), (b, k)):
         p.off += q.off * w
-    p.rot = [slerp(x, y, k) for x, y in zip(sit_pose(1.0).rot, lie_pose(1.0).rot)]; A, B = sit_pose(1.0), lie_pose(1.0); p.off = A.off * (1 - k) + B.off * k; p.size = A.size * (1 - k) + B.size * k
+    p.rot = [slerp(x, y, k) for x, y in zip(sit_pose(1.0).rot, lie_pose(1.0).rot)]; A, B = sit_pose(1.0), lie_pose(1.0); p.off = A.off * (1 - k) + B.off * k; p.size = A.size * (1 - k) + B.size * k; p.flat = 1.0
     for n in p.paw: p.paw[n] = (A.paw[n][0] * (1 - k) + B.paw[n][0] * k + (0, 0, .018 * bump(u, .45 if n.endswith("L") else .62, .5) if n[0] == "F" else 0), 0.0)
     p.turn("Head", pitch=-7 * bump(u, .85, .3)); p.face(open_=REST_OPEN, squint=.2); return p
 def lie_up(t):

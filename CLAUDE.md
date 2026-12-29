@@ -158,6 +158,10 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   Same bones and movements; `breeds.py` sets its step length and sitting angle, and `TALL` (how
   much longer its legs are than the Corgi's) moves paws and nose where needed. The Golden still
   uses the old Quaternius model.
+- Shiba look comes from the owner's photos: black almost everywhere, light color only on the muzzle
+  sides, cheek edges, throat and two chest patches, tan lower legs, lean body, sturdy legs and
+  paws. When it sits or lies, the back feet lie flat up to the heel (`flat`, `HEEL` in breeds.py);
+  upright feet tore the skin, because long legs have no room to fold under a slim body.
 - Face bones: `Jaw`, `Tongue1/2`, `LidTop`, `LidLow` per eye (blink closes the top lid, a happy
   squint raises the low one, `joy` closes the eyes in an upward curve), `Ear.L/R`. Color is painted per vertex, alpha is gloss (eyes, nose).
 - Model format is now DFM2: 56 bytes per vertex, the last 4 are painted color and gloss.
