@@ -4,7 +4,7 @@ import simd
 /// A converted model read from `model.json` and `model.bin` (CPU side, no GPU objects,
 /// so tests can load it). Layout is documented in `tools/convert_pet.py`.
 struct ModelData: Sendable {
-    static let vertexStride = 52
+    static let vertexStride = 56
     static let maxJoints = 64
 
     let index: ModelIndex
@@ -42,7 +42,7 @@ struct ModelData: Sendable {
     }
 
     init(index: ModelIndex, binary data: Data) throws {
-        guard data.count >= 24, data.prefix(4) == Data("DFM1".utf8) else { throw LoadError.badMagic }
+        guard data.count >= 24, data.prefix(4) == Data("DFM2".utf8) else { throw LoadError.badMagic }
         func u32(_ offset: Int) -> Int {
             Int(data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: UInt32.self) })
         }

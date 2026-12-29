@@ -23,12 +23,14 @@ enum Shaders {
         float4 weights  [[attribute(2)]];
         ushort4 joints  [[attribute(3)]];
         ushort material [[attribute(4)]];
+        float4 paint    [[attribute(5)]];   // painted color (sRGB, white = none), a = gloss
     };
 
     struct VertexOut {
         float4 position [[position]];
         float3 normal;
         float3 color;
+        float gloss;     // 0 fur, 1 wet and shiny (eyes, nose)
     };
 
     // GPU skinning: blend up to four joint matrices per vertex.
@@ -49,7 +51,9 @@ enum Shaders {
         // cut through each other: one is always fully in front.
         out.position.z = out.position.z * depthSlice.x + depthSlice.y;
         out.normal = (model * (skin * float4(in.normal, 0.0))).xyz;
-        out.color = colors[min(uint(in.material), 15u)].rgb;
+        float3 paint = in.paint.rgb * (in.paint.rgb * (in.paint.rgb * 0.305306011 + 0.682171111) + 0.012522878);
+        out.color = colors[min(uint(in.material), 15u)].rgb * paint;
+        out.gloss = in.paint.a;
         return out;
     }
 
@@ -65,7 +69,8 @@ enum Shaders {
         float rim = pow(1.0 - saturate(dot(n, v)), frame.rim.w);
         float3 h = normalize(l + v);
         float sheen = pow(saturate(dot(n, h)), frame.specular.y) * frame.specular.x;
-        float3 color = in.color * (ambient + frame.keyColor.rgb * diffuse) + frame.rim.rgb * rim + sheen;
+        float3 color = in.color * (ambient + frame.keyColor.rgb * diffuse) + frame.rim.rgb * rim * (1.0 - 0.6 * in.gloss) + sheen;
+        color += pow(saturate(dot(n, h)), 90.0) * 0.5 * in.gloss;
         return float4(color, 1.0);
     }
 

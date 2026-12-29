@@ -21,6 +21,8 @@ final class PosePlayer {
     private let pet: Pet
     private var current: Layer?
     private var previous: Layer?
+    /// Plays after the current layer (an intro clip) has finished.
+    private var queued: Layer?
     private var fadeElapsed: Double = 0
     private var fadeDuration: Double = 0
     private var recipeIn: ActiveRecipe?
@@ -73,8 +75,13 @@ final class PosePlayer {
         currentState = state
 
         let clip = Self.slice(full, from: look.from, to: look.to, fps: pet.asset.data.index.fps)
-        let layer = Layer(clip: clip, loop: look.loop ?? true, speed: look.speed ?? 1)
-        if let current, current.clip == clip {
+        var layer = Layer(clip: clip, loop: look.loop ?? true, speed: look.speed ?? 1)
+        queued = nil
+        if current != nil, let intro = look.intro.flatMap({ pet.asset.data.index.clip(named: $0) }) {
+            queued = layer
+            layer = Layer(clip: intro, loop: false, speed: 1)
+        }
+        if let current, current.clip == layer.clip {
             self.current?.speed = layer.speed
             self.current?.loop = layer.loop
         } else {
@@ -115,6 +122,13 @@ final class PosePlayer {
         } else {
             previous = nil
         }
+        if let next = queued, clipFinished {
+            previous = current
+            current = next
+            queued = nil
+            fadeElapsed = 0
+            fadeDuration = 0.2
+        }
         if var recipe = recipeIn {
             recipe.weight = min(1, recipe.weight + Float(dt / max(recipe.recipe.blend, 0.01)))
             recipeIn = recipe
@@ -132,7 +146,7 @@ final class PosePlayer {
 
     /// True while something still changes without the clip playing (blends, head turn, wag).
     var isSettling: Bool {
-        previous != nil || recipeOut != nil || (recipeIn.map { $0.weight < 1 } ?? false)
+        previous != nil || queued != nil || recipeOut != nil || (recipeIn.map { $0.weight < 1 } ?? false)
             || (lookTarget == nil ? lookWeight > 0.01 : lookWeight < 0.99)
     }
 

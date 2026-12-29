@@ -13,9 +13,10 @@ Writes two files into --out-dir:
   model.json  Small facts: counts, joint names and parents, materials with default colors,
               clip index (name, start and end time on one shared timeline), mesh bounds.
   model.bin   Little-endian binary, in this order:
-                header      "DFM1" then uint32 vertexCount, indexCount, jointCount, frameCount, vertexStride
-                vertices    vertexCount x 52 bytes: position 3 x f32, normal 3 x f32,
-                            weights 4 x f32, joints 4 x u16, material u16, padding u16
+                header      "DFM2" then uint32 vertexCount, indexCount, jointCount, frameCount, vertexStride
+                vertices    vertexCount x 56 bytes: position 3 x f32, normal 3 x f32,
+                            weights 4 x f32, joints 4 x u16, material u16, padding u16,
+                            painted color 4 x u8 (sRGB, white = none; a = gloss)
                 indices     indexCount x u32 (triangles)
                 inverseBind jointCount x 16 f32 (4x4, column major)
                 restPose    jointCount x 10 f32 (translation xyz, rotation quaternion xyzw, scale xyz)
@@ -38,7 +39,7 @@ from mathutils import Matrix
 
 # Blender is z up; the app is y up: (x, y, z) -> (x, z, -y).
 Z_UP_TO_Y_UP = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1)))
-VERTEX_STRIDE = 52
+VERTEX_STRIDE = 56
 MAX_INFLUENCES = 4
 
 
@@ -234,8 +235,8 @@ def main():
                 nn = (normal_matrix @ n).normalized()
                 weights = influences[vi]
                 vertex_bytes += struct.pack(
-                    "<3f3f4f4HHH", p.x, p.y, p.z, nn.x, nn.y, nn.z,
-                    *[w for _, w in weights], *[j for j, _ in weights], mat, 0)
+                    "<3f3f4f4HHH4B", p.x, p.y, p.z, nn.x, nn.y, nn.z,
+                    *[w for _, w in weights], *[j for j, _ in weights], mat, 0, 255, 255, 255, 0)
                 for a in range(3):
                     lo[a], hi[a] = min(lo[a], p[a]), max(hi[a], p[a])
                 vertex_index[key] = len(vertex_index)
@@ -244,7 +245,7 @@ def main():
     os.makedirs(args.out_dir, exist_ok=True)
     bin_path = os.path.join(args.out_dir, "model.bin")
     with open(bin_path, "wb") as f:
-        f.write(b"DFM1")
+        f.write(b"DFM2")
         f.write(struct.pack("<5I", len(vertex_index), len(indices), len(bones), len(frames), VERTEX_STRIDE))
         f.write(vertex_bytes)
         f.write(struct.pack(f"<{len(indices)}I", *indices))

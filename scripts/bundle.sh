@@ -23,8 +23,12 @@ rsync -a --delete --exclude '.DS_Store' "$ROOT/Resources/" "$APP/Contents/Resour
 # it: macOS then remembers the Automation permission across rebuilds. Otherwise sign ad hoc
 # ("-"), which works but makes macOS ask again after every rebuild.
 IDENTITY="-"
-if security find-identity -v -p codesigning 2>/dev/null | grep -q '"Desktop Friends Dev"'; then
+if security find-identity -p codesigning 2>/dev/null | grep -q '"Desktop Friends Dev"'; then
   IDENTITY="Desktop Friends Dev"
 fi
-codesign --force --sign "$IDENTITY" "$APP" >/dev/null
+if ! codesign --force --sign "$IDENTITY" "$APP" >/dev/null; then
+  echo "could not sign with '$IDENTITY', using ad hoc signing"
+  IDENTITY="-"
+  codesign --force --sign "$IDENTITY" "$APP" >/dev/null
+fi
 echo "built $APP ($CONFIG, signed: $IDENTITY)"

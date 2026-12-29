@@ -1,0 +1,110 @@
+{
+  "id": "corgi2",
+  "displayName": "New Corgi",
+  "model": "corgi",
+  "scale": 0.42,
+  "yawToFaceRightDegrees": 0,
+  "colors": {},
+  "states": {
+    "idle": {
+      "clip": "Idle"
+    },
+    "lookAround": {
+      "clip": "Idle"
+    },
+    "sniff": {
+      "clip": "Idle"
+    },
+    "happy": {
+      "clip": "Idle"
+    },
+    "bark": {
+      "clip": "Idle"
+    },
+    "alert": {
+      "clip": "Idle"
+    },
+    "dragged": {
+      "clip": "Idle"
+    },
+    "falling": {
+      "clip": "Idle"
+    },
+    "eat": {
+      "clip": "Idle"
+    },
+    "playBow": {
+      "clip": "Idle"
+    },
+    "walk": {
+      "clip": "Walk"
+    },
+    "run": {
+      "clip": "Walk",
+      "speed": 1.6
+    },
+    "sit": {
+      "clip": "Sit",
+      "intro": "SitDown"
+    },
+    "lie": {
+      "clip": "Sit",
+      "intro": "SitDown"
+    },
+    "sleep": {
+      "clip": "Sit",
+      "intro": "SitDown"
+    }
+  },
+  "poses": {},
+  "bones": {
+    "body": "Body",
+    "head": "Head",
+    "neck": [
+      "Neck"
+    ],
+    "tail": [
+      "Tail"
+    ],
+    "tailWagAxis": [
+      0,
+      1,
+      0
+    ],
+    "ears": [
+      "Ear.L",
+      "Ear.R"
+    ],
+    "feet": [
+      [
+        "FrontPaw.L",
+        "FrontLower.L"
+      ],
+      [
+        "FrontPaw.R",
+        "FrontLower.R"
+      ],
+      [
+        "BackPaw.L",
+        "BackHock.L"
+      ],
+      [
+        "BackPaw.R",
+        "BackHock.R"
+      ]
+    ]
+  },
+  "personality": {
+    "restfulness": 0.3,
+    "zoomies": 0.55,
+    "roaming": 0.7,
+    "sleepiness": 0.4,
+    "curiosity": 0.7,
+    "affection": 0.5,
+    "bounce": 1.0,
+    "drama": 1.0
+  },
+  "sounds": {
+    "bark": "bark-corgi.wav"
+  }
+}

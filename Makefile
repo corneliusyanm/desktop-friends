@@ -39,3 +39,13 @@ assets:
 
 clean:
 	rm -rf .build build
+
+# Our own Corgi, made from code (see tools/corgi). Mesh first (slow, cached), then movement.
+BLENDER_RUN = blender -b --factory-startup -noaudio --python-exit-code 1 --python
+.PHONY: corgi
+corgi: build/corgi-mesh.npz
+	$(BLENDER_RUN) tools/corgi/motion.py -- $(CURDIR)/build/corgi-mesh.npz $(CURDIR)/Resources/Models/corgi
+
+build/corgi-mesh.npz: tools/corgi/shape.py tools/corgi/mesh.py
+	mkdir -p build
+	$(BLENDER_RUN) tools/corgi/mesh.py -- $(CURDIR)/build/corgi-mesh.npz

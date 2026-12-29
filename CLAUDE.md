@@ -135,6 +135,27 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   sampling each clip (otherwise legs kept the previous clip's pose). The glTF importer adds
   an "Icosphere" bone-shape mesh; it is turned off (`disable_bone_shape`).
 
+## Our own dogs (from scratch, started 2026-12-29)
+
+- The owner did not like the free model's animation, so we make our own dogs with code. First one:
+  a fat Corgi (`Resources/Pets/corgi2`, not in the default pets yet). Owner's taste: natural
+  proportions, short muzzle, small ears, tiny tail, closed soft smile most of the time, tongue
+  out only sometimes. Always show pictures or videos and ask before settling on a look.
+- `make corgi` builds it in two steps. `tools/corgi/shape.py` has the body as math (signed
+  distance functions), paint, bones and bone weights; `mesh.py` turns that into a light mesh
+  (42,000 triangles, about 10 s, cached in `build/corgi-mesh.npz`); `motion.py` poses the bones for every
+  frame and writes the model files (1 s, so movement is quick to tune).
+- Proportions are the numbers at the top of `shape.py`. Movements are plain functions of time in
+  `motion.py` (`idle`, `walk`, `sit_down`, `sit`); legs are solved from where the paws should be.
+- Face bones: `Jaw`, `Tongue1/2`, `LidTop`, `LidLow` per eye (blink closes the top lid, a happy
+  squint raises the low one), `Ear.L/R`. Color is painted per vertex, alpha is gloss (eyes, nose).
+- Model format is now DFM2: 56 bytes per vertex, the last 4 are painted color and gloss.
+- `states.<name>.intro` in pet.json plays a clip once before the state's own clip (sitting down).
+- `scripts/film.sh corgi2 out.mp4 "walk@-0.4:4,sit@-0.7:6"` films a pet with the app's renderer
+  (needs ffmpeg). `tools/spikes/corgi_look.py` is the look study with all earlier versions.
+- Not done yet: run, lie, sleep, bark, happy, eat, held (they reuse idle, walk or sit for now),
+  and CPU and memory are not measured with this model.
+
 ## M2 to M5 notes
 
 - **Touch (Strip).** Mouse down on a dog starts a gesture: no movement is a click (sit and
@@ -197,7 +218,7 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   nothing closed). `DF_SNAPSHOT_PETS=shiba,golden,corgi` and
   `DF_SNAPSHOT_STATES=idle,sit+look,happy+hearts,dragged,playBow,eat` render check sheets.
 - **Signing.** `scripts/bundle.sh` signs with a keychain identity named "Desktop Friends Dev"
-  when it exists (so macOS keeps the Automation permission across rebuilds), else ad hoc.
+  when it exists (it does not need to be trusted) (so macOS keeps the Automation permission across rebuilds), else ad hoc.
 
 ## Measurements (one dog, laptop screen, release build, `make measure`)
 

@@ -43,6 +43,8 @@ struct PetDefinition: Decodable, Equatable, Sendable {
         var to: Double?
         var loop: Bool?
         var speed: Double?
+        /// Clip played once before `clip` (for example sitting down before sitting).
+        var intro: String?
         /// Name of a procedural pose (see `poses`) applied on top of the clip.
         var pose: String?
     }

@@ -30,6 +30,10 @@ enum SnapshotRunner {
             try renderClipSheet(into: folder, device: device, resources: resources)
             return
         }
+        if let script = DebugOptions.env["DF_MOVIE"] {
+            try renderMovie(script, into: folder, device: device, resources: resources)
+            return
+        }
         if let ids = DebugOptions.env["DF_SNAPSHOT_PETS"] {
             // Several pets side by side (pets.png side on, pets-3q.png turned to the viewer).
             let renderer = try StripRenderer(device: device)
@@ -96,6 +100,43 @@ enum SnapshotRunner {
             try writePNG(snap.image, to: folder.appending(path: "\(shot.name).png"))
             report(shot.name, snap, scale: scale, renderer: renderer, pet: pet)
         }
+    }
+
+    /// `DF_MOVIE=idle@-0.5:4,walk:3,sit@-0.55:6`: plays states one after another (with the turn
+    /// toward the viewer in radians and the seconds) exactly as the app would, and saves every
+    /// frame at 30 fps. `DF_MOVIE_ZOOM=2` draws it larger, `DF_MOVIE_SIZE=600x300` sets the points.
+    private static func renderMovie(_ script: String, into folder: URL, device: MTLDevice, resources: URL) throws {
+        let pet = try Pet.load(id: DebugOptions.petID, resources: resources, device: device)
+        let renderer = try StripRenderer(device: device)
+        let zoom = Float(DebugOptions.env["DF_MOVIE_ZOOM"] ?? "") ?? 1
+        let size = (DebugOptions.env["DF_MOVIE_SIZE"] ?? "600x200").split(separator: "x").compactMap { Double($0) }
+        renderer.pointsPerMeter = 230 * zoom
+        renderer.groundOffset = 12 * zoom + (Float(DebugOptions.env["DF_MOVIE_LOWER"] ?? "") ?? 0)
+        renderer.resize(to: CGSize(width: size[0], height: size[1]))
+        renderer.pets = [pet]
+        let player = PosePlayer(pet: pet)
+        let segments = script.split(separator: ",").map { part -> (state: String, yaw: Float, seconds: Double) in
+            let pieces = part.split(separator: ":"), name = pieces[0].split(separator: "@")
+            return (String(name[0]), name.count > 1 ? Float(name[1]) ?? 0 : 0, Double(pieces[1]) ?? 1)
+        }
+        pet.position.x = Float(DebugOptions.env["DF_MOVIE_X"] ?? "") ?? 0
+        pet.yaw = segments.first?.yaw ?? 0
+        var frame = 0
+        for segment in segments {
+            if !player.play(state: segment.state, fade: frame == 0 ? 0 : 0.3) { print("no state \(segment.state)") }
+            player.wagAmplitude = segment.state == "walk" ? 0.12 : 0.3
+            player.wagFrequency = segment.state == "walk" ? 1.6 : 2.6
+            for _ in 0..<Int(segment.seconds * 30) {
+                pet.yaw += (segment.yaw - pet.yaw) * 0.18
+                if segment.state == "walk" { pet.position.x += pet.groundSpeed(for: "walk") / 30 }
+                player.advance(1.0 / 30)
+                player.apply()
+                let snap = try renderer.snapshot(pixelWidth: Int(size[0] * 2), pixelHeight: Int(size[1] * 2))
+                try writePNG(snap.image, to: folder.appending(path: String(format: "f%05d.png", frame)))
+                frame += 1
+            }
+        }
+        print("movie: \(frame) frames, walk \(pet.groundSpeed(for: "walk")) m/s")
     }
 
     /// `DF_SNAPSHOT_STATES=idle,sit,lie`: those states side by side after they settle

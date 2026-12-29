@@ -72,7 +72,7 @@ final class StripRenderer {
         let library = try device.makeLibrary(source: Shaders.source, options: nil)
 
         let vertices = MTLVertexDescriptor()
-        let attributes: [(MTLVertexFormat, Int)] = [(.float3, 0), (.float3, 12), (.float4, 24), (.ushort4, 40), (.ushort, 48)]
+        let attributes: [(MTLVertexFormat, Int)] = [(.float3, 0), (.float3, 12), (.float4, 24), (.ushort4, 40), (.ushort, 48), (.uchar4Normalized, 52)]
         for (i, (format, offset)) in attributes.enumerated() {
             vertices.attributes[i].format = format
             vertices.attributes[i].offset = offset
