@@ -57,6 +57,22 @@ struct OverlayGeometryTests {
         #expect(OverlayController.neighbor(of: Self.laptop, among: [Self.laptop, above], towardRight: false) == nil)
     }
 
+    @Test func dogsWalkBetweenStackedDisplaysAsIfSideBySide() {
+        let above = NSRect(x: -1744, y: 982, width: 5120, height: 1440)
+        let frames = [Self.laptop, above]
+        for right in [true, false] {
+            #expect(OverlayController.stackedNeighbor(of: Self.laptop, among: frames, towardRight: right) == 1)
+            #expect(OverlayController.stackedNeighbor(of: above, among: frames, towardRight: right) == 0)
+        }
+        // Two displays above: going right enters the left one, going left the right one.
+        let a = NSRect(x: -1000, y: 982, width: 1500, height: 900), b = NSRect(x: 500, y: 982, width: 1500, height: 900)
+        #expect(OverlayController.stackedNeighbor(of: Self.laptop, among: [Self.laptop, a, b], towardRight: true) == 1)
+        #expect(OverlayController.stackedNeighbor(of: Self.laptop, among: [Self.laptop, a, b], towardRight: false) == 2)
+        // Side by side displays do not count as stacked.
+        let beside = NSRect(x: 1512, y: 0, width: 1512, height: 982)
+        #expect(OverlayController.stackedNeighbor(of: Self.laptop, among: [Self.laptop, beside], towardRight: true) == nil)
+    }
+
     @Test func aHeldDogGoesToTheDisplayUnderTheCursor() {
         let above = NSRect(x: -1800, y: 982, width: 5120, height: 1440)
         let frames = [Self.laptop, above]

@@ -122,7 +122,9 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   Edge" (menu) uses the bottom of the screen instead. Dogs keep 0.45 m from strip ends,
   except ends that touch another display (side by side, heights overlapping): there they walk
   across and are handed to that display's strip at the same desktop spot
-  (`OverlayController.transferX`). Dogs on a display that goes away drop in on the main one.
+  (`OverlayController.transferX`). Stacked displays (one above the other) count as side by side
+  too (`stackedNeighbor`, owner's choice): the dog walks fully out of view at either end and
+  comes in at the opposite end of the other display. Dogs on a display that goes away drop in on the main one.
 - **Settings** are JSON in `~/Library/Application Support/DesktopFriends/settings.json`
   (not UserDefaults). Missing keys keep defaults.
 - **Recolor** by material name: `model.json` lists materials (with default colors) in the
@@ -143,7 +145,7 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
 - **Carrying to another display.** The strip where the mouse went down gets all events until the
   button goes up. It asks `OverlayController.carry` which display is under the cursor; the dog is
   handed to that strip, which grows and holds it. Works for side by side and stacked displays.
-  Walking across still needs displays side by side. Treats and balls land on the main display,
+  Treats and balls land on the main display,
   or on another one if no dog is on the main one (`playStrip`).
 - **Overlap.** Each pet draws in its own depth slice (`Pet.drawOrder`, sorted in
   `StripRenderer`), so one dog is fully in front of another. A picked up dog comes to the front.
@@ -249,7 +251,7 @@ about 0.07 ms of CPU per frame (RealityKit: 0.55 ms), and three dogs cost about 
 
 - Barks are CC0 Freesound previews, set to one loudness with `tools/normalize_sound.py`.
 - Owner tested on 2026-12-29: barks, petting, dragging, a real browser distraction. Not tested
-  yet: dogs walking between displays that are side by side.
+  by the owner yet: dogs walking between displays.
 - Corgi legs are not really shorter (whole-body stretch). Needs a mesh edit in Blender.
 - Treats and balls are plain colored balls; nothing is carried.
 - Settings lists are plain text, one entry per line (plus a menu to add a running app).

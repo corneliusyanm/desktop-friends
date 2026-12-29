@@ -41,6 +41,10 @@ struct DogContext: Equatable, Sendable {
     /// The dog may walk past the left or right end (another display continues there).
     var exitLeft = false
     var exitRight = false
+    /// How far past the end (meters) a dog walks before it changes display. More than zero when
+    /// the next display is not really beside this one, so the dog walks fully out of view first.
+    var leaveLeft: Float = 0
+    var leaveRight: Float = 0
     /// Where the other dogs on this strip stand.
     var others: [Float] = []
     /// The cursor's x while it is near this strip.
@@ -468,6 +472,9 @@ struct DogBehavior {
         if let other = context.others.first(where: { abs($0 - target) < 0.6 }) {
             target = min(max(other + (target >= other ? 0.65 : -0.65), low), high)
         }
+        // Past an end means going to the next display: go well past it, never stop on the edge.
+        if target > context.walkable.upperBound { target = max(target, context.walkable.upperBound + 1.3) }
+        if target < context.walkable.lowerBound { target = min(target, context.walkable.lowerBound - 1.3) }
         return abs(target - x) < 0.2 ? min(max(x + (goRight ? -0.5 : 0.5), low), high) : target
     }
 

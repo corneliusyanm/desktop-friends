@@ -12,6 +12,9 @@ final class OverlayController {
     nonisolated static let groundMargin: CGFloat = 12
     /// Dogs keep this far (meters) from strip ends that do not lead to another display.
     nonisolated static let edgeMargin: Float = 0.45
+    /// A dog going to a display above or below walks this far (meters) past the end, which is
+    /// just out of view, and comes in from the same distance outside the other display.
+    nonisolated static let leaveDistance: Float = 0.45
 
     struct Geometry: Equatable {
         var frame: NSRect
@@ -86,6 +89,19 @@ final class OverlayController {
         }
     }
 
+    /// Index of the screen above or below `frame` that dogs walk to from its right (or left)
+    /// end, as if the two were side by side. With several, going right enters the leftmost one
+    /// and going left the rightmost one, so walking on in one direction visits them all.
+    nonisolated static func stackedNeighbor(of frame: NSRect, among frames: [NSRect], towardRight: Bool) -> Int? {
+        let stacked = frames.indices.filter { i in
+            let other = frames[i]
+            guard other != frame else { return false }
+            let touching = abs(other.minY - frame.maxY) < 2 || abs(other.maxY - frame.minY) < 2
+            return touching && min(other.maxX, frame.maxX) - max(other.minX, frame.minX) > 50
+        }
+        return towardRight ? stacked.min { frames[$0].minX < frames[$1].minX } : stacked.max { frames[$0].maxX < frames[$1].maxX }
+    }
+
     /// Index of the screen a global point is on (nil in a gap between screens).
     nonisolated static func screenIndex(at point: NSPoint, among frames: [NSRect]) -> Int? {
         frames.firstIndex { NSMouseInRect(point, $0, false) }
@@ -149,30 +165,39 @@ final class OverlayController {
         NSScreen.screens.first?.displayID.flatMap { strips[$0] }
     }
 
-    private func neighborStrip(of strip: Strip, towardRight: Bool) -> Strip? {
+    /// Where a dog goes when it walks off an end: the display beside this one, or else one
+    /// above or below it (`stacked`).
+    private func neighborStrip(of strip: Strip, towardRight: Bool) -> (strip: Strip, stacked: Bool)? {
         let all = Array(strips.values)
-        return Self.neighbor(of: strip.screenFrame, among: all.map(\.screenFrame), towardRight: towardRight).map { all[$0] }
+        let frames = all.map(\.screenFrame)
+        if let i = Self.neighbor(of: strip.screenFrame, among: frames, towardRight: towardRight) { return (all[i], false) }
+        return Self.stackedNeighbor(of: strip.screenFrame, among: frames, towardRight: towardRight).map { (all[$0], true) }
     }
 
     private func context(for strip: Strip) -> DogContext {
         let half = strip.renderer.halfWidthMeters
-        let left = neighborStrip(of: strip, towardRight: false) != nil
-        let right = neighborStrip(of: strip, towardRight: true) != nil
-        let low = left ? -half : -half + Self.edgeMargin
-        let high = right ? half : half - Self.edgeMargin
+        let left = neighborStrip(of: strip, towardRight: false)
+        let right = neighborStrip(of: strip, towardRight: true)
+        let low = left != nil ? -half : -half + Self.edgeMargin
+        let high = right != nil ? half : half - Self.edgeMargin
         return DogContext(walkable: min(low, high)...max(low, high), hour: Self.hourNow(),
-                          exitLeft: left, exitRight: right)
+                          exitLeft: left != nil, exitRight: right != nil,
+                          leaveLeft: left?.stacked == true ? Self.leaveDistance : 0,
+                          leaveRight: right?.stacked == true ? Self.leaveDistance : 0)
     }
 
-    /// Hands a dog to the display it walked onto, at the same spot on the desktop.
+    /// Hands a dog to the display it walked onto: at the same spot on the desktop when the
+    /// displays are side by side, from just outside the opposite end when they are stacked.
     private func move(_ dog: DogController, from: Strip, towardRight: Bool) {
-        guard let to = neighborStrip(of: from, towardRight: towardRight) else { return }
-        let newX = Self.transferX(dog.behavior.x, from: from.panel.frame, to: to.panel.frame,
-                                  pointsPerMeter: from.renderer.pointsPerMeter)
+        guard let (to, stacked) = neighborStrip(of: from, towardRight: towardRight) else { return }
+        let outside = to.renderer.halfWidthMeters + Self.leaveDistance - 0.02
+        let newX = stacked ? (towardRight ? -outside : outside)
+            : Self.transferX(dog.behavior.x, from: from.panel.frame, to: to.panel.frame,
+                             pointsPerMeter: from.renderer.pointsPerMeter)
         from.remove(dog)
         dog.shift(by: newX - dog.behavior.x)
         to.add(dog)
-        debugLog("\(dog.pet.definition.id) walked to the display on the \(towardRight ? "right" : "left")")
+        debugLog("\(dog.pet.definition.id) walked off the \(towardRight ? "right" : "left") end to another display")
     }
 
     /// Moves a held dog to the display under the cursor. Works for any arrangement (side by

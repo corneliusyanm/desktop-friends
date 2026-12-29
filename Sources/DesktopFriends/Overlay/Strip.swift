@@ -306,9 +306,9 @@ final class Strip: NSObject {
 
         for dog in dogs {
             let x = dog.behavior.x
-            if context.exitRight, x > context.walkable.upperBound {
+            if context.exitRight, x > context.walkable.upperBound + context.leaveRight {
                 onDogLeft?(dog, self, true)
-            } else if context.exitLeft, x < context.walkable.lowerBound {
+            } else if context.exitLeft, x < context.walkable.lowerBound - context.leaveLeft {
                 onDogLeft?(dog, self, false)
             }
         }
