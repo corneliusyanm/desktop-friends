@@ -5,7 +5,7 @@ import numpy as np
 import openvdb as vdb
 from mathutils import Vector, Matrix
 args=sys.argv[sys.argv.index("--")+1:]; OUT,VAR=args[0],args[1]; FAST="fast" in args
-P0=dict(head=1.0, hx=0.0, hz=0.0, leg=0.0, blen=0.0, girth=1.0, muzzle=1.0, cheek=1.0, ear=1.0, eye=1.0, mouth=1.0, closed=False, tail="nub", tongue=True, belly=0.0, limb=1.0, jaw=1.0, grin=0.0, nose=1.0, lid=.7, coat="BF662B", light="E0A067")
+P0=dict(head=1.0, hx=0.0, hz=0.0, leg=0.0, blen=0.0, girth=1.0, muzzle=1.0, cheek=1.0, ear=1.0, eye=1.0, mouth=1.0, closed=False, tail="nub", tongue=True, belly=0.0, limb=1.0, jaw=1.0, grin=0.0, wedge=False, up=.0235, low=.02, nose=1.0, lid=.7, coat="BF662B", light="E0A067")
 V=dict(
  A=dict(head=1.20, muzzle=0.84, leg=-0.03, blen=-0.03, lid=.78),
  B=dict(head=1.34, hz=0.015, cheek=1.14, muzzle=0.80, eye=1.12, mouth=1.55, tail="fluffy", blen=-0.04, lid=.62, coat="D47A2B", light="EDAF6C"),
@@ -13,6 +13,9 @@ V=dict(
  D=dict(head=1.29, hz=-0.010, muzzle=0.68, cheek=1.10, leg=-0.045, blen=-0.045, girth=1.13, belly=0.6, limb=1.10, ear=0.93, eye=1.04, mouth=0.95, lid=.80, jaw=0.72),
  E=dict(head=1.36, hz=-0.020, muzzle=0.60, cheek=1.22, leg=-0.060, blen=-0.050, girth=1.27, belly=1.0, limb=1.20, ear=0.88, eye=1.04, mouth=0.95, lid=.80, jaw=0.66),
  F=dict(head=1.38, hz=-0.020, muzzle=0.30, cheek=1.22, leg=-0.060, blen=-0.050, girth=1.27, belly=1.0, limb=1.20, ear=0.72, eye=1.04, mouth=1.0, lid=.74, jaw=0.66, grin=0.064, nose=1.18),
+ G=dict(head=1.36, hz=-0.020, muzzle=0.40, cheek=1.06, leg=-0.060, blen=-0.050, girth=1.27, belly=1.0, limb=1.20, ear=0.78, eye=1.03, mouth=1.0, jaw=0.66, nose=1.12, wedge=True, grin=0.020, up=.0235, low=.0200),
+ H=dict(head=1.36, hz=-0.020, muzzle=0.40, cheek=1.06, leg=-0.060, blen=-0.050, girth=1.27, belly=1.0, limb=1.20, ear=0.78, eye=1.03, mouth=1.0, jaw=0.66, nose=1.12, wedge=True, grin=0.034, up=.0225, low=.0115),
+ I=dict(head=1.36, hz=-0.020, muzzle=0.40, cheek=1.06, leg=-0.060, blen=-0.050, girth=1.27, belly=1.0, limb=1.20, ear=0.78, eye=1.03, mouth=1.0, jaw=0.66, nose=1.12, wedge=True, grin=0.030, closed=True),
 )[VAR]
 K={**P0,**V}
 H=0.0075 if FAST else 0.0048
@@ -86,9 +89,11 @@ def ear(q):
     s=np.sqrt((q[...,1]/(w*0.70+1e-3))**2+((x-0.034)/0.026)**2+((q[...,2]-0.078)/0.092)**2)-1
     return e,s*0.024
 def earspace(m):
-    q=(m-A(-0.040,0.112,0.088))/F(K["ear"]); q=rot(q,0,-20); q=rot(q,1,-8); return rot(q,2,-24)
-def smile_z(p): return -0.088+1.25*np.maximum(np.abs(p[...,1])-0.022,0)**1.35
-GR=K["grin"]; CX=0.092 if GR else 0.128; MW=0.108 if GR else 0.100
+    q=(m-(A(-0.045,0.122,0.066) if WD else A(-0.040,0.112,0.088)))/F(K["ear"]); q=rot(q,0,-20); q=rot(q,1,-8); return rot(q,2,-24)
+def smile_z(p):
+    if WD: return -0.092+4.2*np.maximum(np.abs(p[...,1])-0.018,0)**1.75
+    return -0.088+1.25*np.maximum(np.abs(p[...,1])-0.022,0)**1.35
+GR=K["grin"]; WD=K["wedge"]; CX=0.092 if GR else 0.128; MW=(0.092 if WD else 0.108) if GR else 0.100
 def gapf(p):
     """signed distance-like value of the mouth opening (negative inside)"""
     mo=K["mouth"]; xr=p[...,0]-CX
@@ -98,17 +103,27 @@ def gapf(p):
     return np.abs(zc+op*0.5)-op*0.5, xr
 def headf(p):
     m=mir(p)
-    d=ell(p,(-0.005,0,0.008),(0.165,0.168,0.130))
-    d=su(d,ell(p,(0.070,0,0.040),(0.085,0.118,0.075)),0.05)
-    d=su(d,ell(m,(0.015,0.092*CK,-0.050),(0.122,0.088,0.090)),0.07)
-    d=su(d,cap(p,(0.095,0,-0.042),(0.150+0.115*MZ,0,-0.050 if GR else -0.056),0.092,0.053 if GR else 0.056,flat=0.90 if GR else 0.93),0.065)
+    if WD:
+        d=ell(p,(-0.015,0,-0.002),(0.160,0.172,0.112))
+        d=su(d,ell(m,(0.045,0.050,0.030),(0.090,0.066,0.062)),0.05)             # flat forehead, soft brows
+        d=su(d,ell(m,(-0.005,0.098,-0.062),(0.112,0.076,0.074),rz=0),0.07)       # jowls, low and to the back
+        d=su(d,ell(m,(0.098,0.074,-0.034),(0.048,0.036,0.030)),0.035)            # cheek pushed up by the smile
+    else:
+        d=ell(p,(-0.005,0,0.008),(0.165,0.168,0.130))
+        d=su(d,ell(p,(0.070,0,0.040),(0.085,0.118,0.075)),0.05)
+        d=su(d,ell(m,(0.015,0.092*CK,-0.050),(0.122,0.088,0.090)),0.07)
+    d=su(d,cap(p,(0.095,0,-0.042),(0.150+0.115*MZ,0,-0.050 if GR else -0.056),0.078 if WD else 0.092,0.053 if GR else 0.056,flat=0.90 if GR else 0.93),0.065)
     d=su(d,ell(m,(0.145+0.105*MZ-(0.010 if GR else 0),0.034 if GR else 0.030,-0.066),(0.050,0.042,0.034)),0.03)
     for a,b,rr in (((-0.030,0.140*CK,-0.045),(-0.085,0.188*CK,-0.075),.036),((-0.020,0.130*CK,-0.085),(-0.065,0.170*CK,-0.140),.036),((0.010,0.105*CK,-0.110),(-0.015,0.125*CK,-0.172),.034)):
         if GR: continue
         b=tuple(x+(y-x)*(.55 if K["belly"] else .72) for x,y in zip(a,b)); d=su(d,cap(m,a,b,rr*1.08,.024 if K["belly"] else .017),0.060 if K["belly"] else 0.040)
-    if GR: d=su(d,ell(m,(-0.030,0.120,-0.090),(0.095,0.080,0.085)),0.07)
+    if GR and not WD: d=su(d,ell(m,(-0.030,0.120,-0.090),(0.095,0.080,0.085)),0.07)
     e,s=ear(earspace(m)); d=su(d,e*F(K["ear"]),0.04); d=ss(d,s*F(K["ear"]),0.014)
-    if not K["closed"]: d=ss(d,ell(m,EYE,(0.030,0.031,0.028)),0.030)
+    if WD:
+        e_=K["eye"]; d=su(d,ln(m-A(*EYE))-0.0362*e_,0.020)                      # eyelids: a soft ball in the fur
+        if not K["closed"]:
+            o2,al=eyeopen(m); d=ss(d,np.maximum(o2,-al),0.004)
+    elif not K["closed"]: d=ss(d,ell(m,EYE,(0.030,0.031,0.028)),0.030 if not WD else 0.022)
     J=K["jaw"]
     if GR:
         x1=0.150+0.115*MZ
@@ -118,7 +133,13 @@ def headf(p):
     g,xr=gapf(p)
     d=ss(d,np.maximum(np.maximum(g-0.0015,-xr*0.6),np.abs(p[...,1])-MW),0.012)
     return d
-EYE=(0.122,0.078,0.030)
+EYE=(0.117,0.069,0.020) if WD else (0.122,0.078,0.030)
+GZ=np.array([1,.46,.06])/np.linalg.norm([1,.46,.06]); GU=np.cross([0,0,1],GZ); GU/=np.linalg.norm(GU); GV=np.cross(GZ,GU)
+def eyeopen(m):
+    """almond opening of the eye: (2D distance, depth along the gaze)"""
+    q=(m-A(*EYE))/F(K["eye"]); a=q@A(*GZ); u=q@A(*GU); v=q@A(*GV)-0.10*u     # outer corner a little up
+    k=np.maximum(1-(u/0.0290)**2,-1.5); d=np.maximum(v-K["up"]*k,-K["low"]*k-v)*0.75
+    return d*F(K["eye"]),a*F(K["eye"])
 def tailf(p):
     Z=LZ
     if K["tail"]=="nub": return ell(p,(-0.575-BL-0.030*K["belly"],0,0.575+Z+0.030*K["belly"]),(0.066,0.054,0.054),ry=30)
@@ -170,19 +191,22 @@ wb=np.maximum.reduce([mask(ell(P,(0.43,0,0.50+Z),(0.19,0.175,0.34),ry=-20)),mask
   mask(-(P[:,2]-(0.850+Z)))*(P[:,0]<-0.5) if K["tail"]!="nub" else 0*nz])[:,None]
 body=body*(1-wb)+white*wb
 hc=coat*(1-sm(-.02,-.13,h[:,2])[:,None])+light*sm(-.02,-.13,h[:,2])[:,None]
-wh=np.maximum.reduce([mask(ell(h,(0.160,0,-0.145),(0.150,0.110,0.075)),.016),mask(ell(h,(0.245,0,-0.080),(0.165,0.108,0.078)),.016),mask(ell(h,(0.150,0,0.070),(0.085,0.021,0.120)),.012),
+wh=np.maximum.reduce([mask(ell(h,(0.160,0,-0.145),(0.150,0.110,0.075)),.016),mask(ell(h,(0.245,0,-0.080),(0.165,0.108,0.078)),.016),mask(ell(h,(0.150,0,0.070),(0.085,0.024 if WD else 0.021,0.120)),.012),
   mask(ell(hm,(0.085,0.090,-0.112),(0.135,0.095,0.068)),.02)])[:,None]
 hc=hc*(1-wh)+white*wh
-br=(0.60*mask(ell(hm,(0.122,0.062,0.084),(0.05,0.021,0.013),rx=-14),.008))[:,None]; hc=hc*(1-br)+white*br
+br=((0.42 if WD else 0.60)*mask(ell(hm,(0.122,0.060 if WD else 0.062,0.070 if WD else 0.084),(0.05,0.021,0.013),rx=(4 if WD else -14)),.008))[:,None]; hc=hc*(1-br)+white*br
 q=earspace(hm); _,s=ear(q); er=(1-sm(-.004,.012,s))*(q[:,2]>-0.01)*(q[:,0]>-0.004); er=er[:,None]; inner=pink*.55+white*.45
 hc=hc*(1-er)+inner*er
 if not K["closed"]:                                           # dark eyelids
-    qe=rot(hm-A(*EYE),0,16); el=(1-sm(.031*K["eye"],.039*K["eye"],np.sqrt((qe[:,1]*.86)**2+(qe[:,2]*1.12)**2+(qe[:,0]*.7)**2)))[:,None]; hc=hc*(1-el)+dark*el
+    if WD:
+        o2,al=eyeopen(hm); el=((1-sm(.0008,.0050,o2))*(al>0)*(ln(hm-A(*EYE))<.05))[:,None]; hc=hc*(1-el)+dark*el
+    else:
+        qe=rot(hm-A(*EYE),0,16); el=(1-sm(.030*K["eye"],(.036 if WD else .039)*K["eye"],np.sqrt((qe[:,1]*.86)**2+(qe[:,2]*1.12)**2+(qe[:,0]*.7)**2)))[:,None]; hc=hc*(1-el)+dark*el
 else:
-    ey=(hm[:,1]-0.082)/0.040; ez=hm[:,2]-(0.040-0.020*ey**2); el=((1-sm(.0025,.0065,np.abs(ez)+.004*np.abs(ey)**3))*(1-sm(.95,1.1,np.abs(ey)))*(hm[:,0]>0.05))[:,None]; hc=hc*(1-el)+dark*el
+    ey=(hm[:,1]-(EYE[1]+.004))/0.034; ez=hm[:,2]-(EYE[2]+.012-0.020*ey**2); el=((1-sm(.0025,.0065,np.abs(ez)+.004*np.abs(ey)**3))*(1-sm(.95,1.1,np.abs(ey)))*(hm[:,0]>0.05))[:,None]; hc=hc*(1-el)+dark*el
 # mouth: soft dark lips, red inside
-g,xr=gapf(h); ends=sm(-.004,.012,xr)*(1-sm(MW-.012,MW+.002,np.abs(h[:,1])))
-lip=((1-sm(.0015,.0065,g))*ends)[:,None]; hc=hc*(1-lip)+dark*lip
+g,xr=gapf(h); ends=(sm(-.004,.030,xr) if WD else sm(-.004,.012,xr))*(1-sm(MW-.012,MW+.002,np.abs(h[:,1])))
+lip=((1-sm(.0010,.0050,g))*ends)[:,None]; lipc=lin('4A2C25') if WD else dark; hc=hc*(1-lip)+lipc*lip
 hc=hc*(1-0)+0; ins=(sm(.002,.010,-g)*ends)[:,None]; hc=hc*(1-ins)+mouthc*ins
 col=body*(1-isH1)+hc*isH1
 ca=ob.data.color_attributes.new("Col","FLOAT_COLOR","POINT"); ca.data.foreach_set("color",np.c_[col,np.ones(len(P))].astype(F).ravel()); ob.data.materials.append(mat("fur",attr=True,rough=.75))
@@ -195,14 +219,16 @@ if not K["closed"]:
     e=K["eye"]; iris=mat("eye","4A2614",.18); pup=mat("pupil","080404",.12); hl=mat("hl","FFFFFF",.3)
     b=hl.node_tree.nodes["Principled BSDF"]; b.inputs["Emission Color"].default_value=(1,1,1,1); b.inputs["Emission Strength"].default_value=1
     for s in (1,-1):
-        c=Vector((EYE[0]-.002,s*(EYE[1]-.001),EYE[2])); R=Vector((1,s*.50,.03)).to_track_quat('X','Z').to_matrix().to_4x4()
+        c=Vector((EYE[0]-.002,s*(EYE[1]-.001),EYE[2])); R=Vector((1,s*(.40 if WD else .50),.03)).to_track_quat('X','Z').to_matrix().to_4x4()
         ball(c,(.0315*e,)*3,iris); ball(c,(.0326*e,.0225*e,.0225*e),pup,R)
         for off,rad in (((.0305*e,-.0095,.0105),.0068*e),((.0312*e,.0085,-.0095),.0032*e)): ball(c+R@Vector(off),(rad,)*3,hl)
-        # upper lid: a slightly bigger ball cut to its top part
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=48,ring_count=32); o=bpy.context.object
-        import bmesh; bm=bmesh.new(); bm.from_mesh(o.data); bmesh.ops.delete(bm,geom=[v for v in bm.verts if v.co.z<K["lid"]],context='VERTS'); bm.to_mesh(o.data); bm.free()
-        tilt=Matrix.Rotation(math.radians(-s*7),4,'X')@Matrix.Rotation(math.radians(10),4,'Y')
-        o.matrix_world=Matrix.Translation(Vector(HO))@Matrix.Scale(HS,4)@Matrix.Translation(c)@R@tilt@Matrix.Scale(.0352*e,4); bpy.ops.object.shade_smooth(); o.data.materials.append(furm)
+        import bmesh
+        def lid(keep,rx,ry,size=.0352):
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=64,ring_count=48); o=bpy.context.object
+            bm=bmesh.new(); bm.from_mesh(o.data); bmesh.ops.delete(bm,geom=[v for v in bm.verts if not keep(v.co)],context='VERTS'); bm.to_mesh(o.data); bm.free()
+            T=Matrix.Rotation(math.radians(rx),4,'X')@Matrix.Rotation(math.radians(ry),4,'Y')
+            o.matrix_world=Matrix.Translation(Vector(HO))@Matrix.Scale(HS,4)@Matrix.Translation(c)@R@T@Matrix.Scale(size*e,4); bpy.ops.object.shade_smooth(); o.data.materials.append(furm)
+        if not WD: lid(lambda v:v.z>K["lid"],-s*7,10)
 if K["tongue"]:
     mo=K["mouth"]; x1=0.140+0.100*MZ; zt=lambda x:-0.088-0.092*mo*max(x-CX,0)**0.85+0.010
     def tf(p):
@@ -224,7 +250,7 @@ print("faces",len(ob.data.polygons))
 sc=bpy.context.scene
 for o in list(sc.objects):
     if o.name in("Cube","Light","Camera"): bpy.data.objects.remove(o)
-bpy.ops.mesh.primitive_plane_add(size=30); bpy.context.object.data.materials.append(mat("floor","D9DEE3",.9))
+bpy.ops.mesh.primitive_plane_add(size=400); bpy.context.object.data.materials.append(mat("floor","D9DEE3",.9))
 w=sc.world.node_tree.nodes["Background"]; w.inputs[0].default_value=(.86,.90,.95,1); w.inputs[1].default_value=.65
 def area(loc,e,size,c=(1,1,1)):
     d=bpy.data.lights.new("a","AREA"); d.energy=e; d.size=size; d.color=c; o=bpy.data.objects.new("a",d); sc.collection.objects.link(o); o.location=loc; o.rotation_euler=(Vector((0.1,0,.5))-Vector(loc)).to_track_quat('-Z','Y').to_euler()
@@ -232,7 +258,8 @@ area((2.6,-2.4,3.0),105,2.0,(1,.96,.90)); area((-2.4,-1.6,2.2),35,2); area((-1.5
 cd=bpy.data.cameras.new("c"); cam=bpy.data.objects.new("c",cd); sc.collection.objects.link(cam); sc.camera=cam; cd.type='ORTHO'
 sc.render.engine='CYCLES'; sc.cycles.samples=24 if FAST else 40; sc.cycles.use_denoising=True; sc.view_settings.view_transform='Standard'
 sc.render.resolution_x=760; sc.render.resolution_y=640
-views=[("side",-90,.12,1.85,(0.05,0,.58)),("q",-42,.18,1.62,(0.08,0,.58)),("face",-28,.10,.80,(0.55,0,.875+LZ)),("front",-6,.10,1.40,(0.1,0,.56))]
+views=[("side",-90,.12,1.85,(0.05,0,.58)),("q",-42,.18,1.62,(0.08,0,.58)),("face",-28,.10,.80,(0.55,0,.875+LZ)),("front",-6,.10,1.40,(0.1,0,.56)),("hf",-5,.06,.80,(0.55,0,.855+LZ))]
+if WD: views=[v for v in views if v[0]!="front"]
 for name,az,el,sz,t in views:
     a=math.radians(az); v=Vector((math.cos(a)*math.cos(el),math.sin(a)*math.cos(el),math.sin(el))); cd.ortho_scale=sz
     cam.location=Vector(t)+v*6; cam.rotation_euler=(-v).to_track_quat('-Z','Y').to_euler(); sc.render.filepath=f"{OUT}/{VAR}-{name}.png"; bpy.ops.render.render(write_still=True)
