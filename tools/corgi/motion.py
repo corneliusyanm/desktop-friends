@@ -52,9 +52,9 @@ class Pose:
     def face(self, smile=0.0, open_=0.0, tongue=0.0, blink=0.0, squint=0.0, tilt=0.0, ears=0.0, pant=0.0, joy=0.0):
         """open_, tongue, blink, squint, joy: 0...1. A blink closes in a curve that hangs down, joy in
         one that arches up. `pant` wiggles jaw and tongue (-1...1)."""
-        self.turn("Jaw", pitch=JAW_SHUT * (1 - open_) - 3.0 * pant * open_)
+        self.turn("Jaw", pitch=3.5 * max(1 - 4 * open_, 0) - JAW_OPEN * open_ - 3.0 * pant * open_)
         t = ease(tongue); self.tongue_out = t
-        self.move("Tongue1", x=-0.125 * (1 - t), z=0.004 * (1 - t)); self.scale("Tongue1", x=0.55 + 0.45 * t, y=0.6 + 0.4 * t, z=0.35 + 0.65 * t)
+        self.move("Tongue1", x=-0.125 * (1 - t), z=0.004 * (1 - t)); self.scale("Tongue1", x=0.55 + 0.45 * t, y=0.6 + 0.4 * t, z=0.25 + 0.75 * t)
         self.turn("Tongue2", pitch=55 * (1 - t) + 7 * pant); self.scale("Tongue2", x=0.5 + 0.5 * t, z=0.3 + 0.7 * t + 0.06 * pant)
         for s, k in SIDES:
             axis = S.GAZE_SIDE * (1, k, 1) * k
@@ -105,10 +105,9 @@ def skin_points(pose, pick):
         q += w[:, None] * (np.einsum("nij,nj->ni", np.array(G)[j], (P - REST[j]) * pose.size[j]) + T[j])
     return q
 
-JAW_SHUT = 15.0
-REST_OPEN = 0.30        # the normal smile with the tongue in: mouth a little open
+JAW_OPEN = 17.0
 
-REST_OPEN = 0.30        # the normal smile with the tongue in: mouth a little open
+REST_OPEN = 0.0         # the normal smile with the tongue in: lips closed (open and empty looks toothless)
 
 # --- Building blocks
 def breathe(p, t, period, amount=1.0):
@@ -150,7 +149,7 @@ def look_around(t):
     """Mouth closed, ears up, looks one way, then the other."""
     p = Pose(); breathe(p, t, 3.0); a = steps(t, [(0.3, 30), (2.2, 38), (3.0, -32), (5.2, 0)], LOOK, .28)
     p.turn("Neck", yaw=.45 * a, pitch=3); p.turn("Head", yaw=.55 * a, pitch=steps(t, [(0.3, 5), (2.2, 1), (3.0, 6), (5.2, 0)], LOOK, .3)); p.turn("Chest", yaw=.08 * a)
-    p.move("Body", y=.0003 * a); p.face(open_=.08, squint=.05, blink=blinks(t, .38, 3.08, 5.3), ears=.9 * hold(t, .2, 5.4, .2)); return p
+    p.move("Body", y=.0003 * a); p.face(open_=0, squint=.05, blink=blinks(t, .38, 3.08, 5.3), ears=.9 * hold(t, .2, 5.4, .2)); return p
 
 def paw_path(p, name, k, duty, stride, lift, fold=34, inward=0.0):
     """One paw through one step. On the floor it moves back at walking speed; in the air it speeds up,
@@ -292,7 +291,7 @@ def held(t):
     p = Pose(); p.hang = 1.0; p.turn("Body", pitch=24); p.turn("Hips", pitch=12); p.turn("Neck", pitch=-8); p.turn("Head", pitch=-10, roll=4 * wave(t, HELD)); p.move("Belly", z=-.012)
     for f, x, sw in (("Front", -.02, .030), ("Back", -.03, .036)):
         for n, k in (("L", 0), ("R", .5)): a = TAU * (t / 1.2 - k - (.25 if f == "Back" else 0)); p.put_paw(f"{f}Paw.{n}", x=x + sw * math.sin(a), z=-.035 + .012 * math.cos(a), pitch=-28 + 10 * math.sin(a))
-    p.face(open_=.25, squint=0, blink=blinks(t, 1.7), ears=-.5); p.turn("Tail", pitch=-14); return p
+    p.face(open_=0, squint=0, blink=blinks(t, 1.7), ears=-.5); p.turn("Tail", pitch=-14); return p
 def falling(t):
     p = Pose(); p.hang = 1.0; p.turn("Body", pitch=3)
     for f, x in (("Front", .07), ("Back", -.07)):

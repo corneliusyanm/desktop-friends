@@ -20,7 +20,7 @@ MUZZLE = 0.12        # muzzle length
 EARS = 0.78
 EYES = 1.03
 NOSE_SIZE = 1.12
-SMILE_OPEN = 0.034   # how far the mouth is open as built (the jaw bone closes it)
+LIPS = 0.0075        # width of the line between the closed lips (the jaw bone opens the mouth)
 
 COAT, LIGHT, WHITE = "C97238", "E9B27C", "FFF8EE"
 PINK, DARK, LIP, MOUTH = "EDA79B", "2A1A16", "4A2C25", "7A2A2C"
@@ -160,7 +160,7 @@ def smile_z(p): return -0.092 + 4.2 * np.maximum(np.abs(p[..., 1]) - 0.018, 0)**
 def mouth(p):
     """(distance to the open mouth, how far in front of the mouth corners, height above its middle)"""
     xr = p[..., 0] - MOUTH_BACK
-    op = SMILE_OPEN * sm(-0.004, 0.085, xr) * np.sqrt(np.maximum(1 - (p[..., 1] / MOUTH_WIDE)**2, 0))
+    op = LIPS * sm(-0.006, 0.020, xr) * np.sqrt(np.maximum(1 - (p[..., 1] / MOUTH_WIDE)**2, 0))
     mid = p[..., 2] - smile_z(p) + op * 0.5
     return np.abs(mid) - op * 0.5, xr, mid
 
@@ -185,18 +185,20 @@ def head(p, cut_mouth=True):
     d = ss(su(d, e * F(EARS), 0.04), s * F(EARS), 0.014)
     d = su(d, ln(m - A(*EYE_AT)) - 0.0362 * EYES, 0.020)                               # eyelids
     o, a = eye_opening(m); d = ss(d, np.maximum(o, -a), 0.004)
-    d = su(d, cap(p, (0.030, 0, -0.120), (MUZZLE_TIP - 0.050, 0, -0.100 - SMILE_OPEN), 0.066, 0.040, flat=0.64), 0.035)
+    d = su(d, cap(p, (0.030, 0, -0.108), (MUZZLE_TIP - 0.016, 0, -0.096), 0.062, 0.036, flat=0.68), 0.045)   # lower jaw, reaches under the nose
+    d = su(d, ell(p, (0.010, 0, -0.105), (0.120, 0.120, 0.058)), 0.080)                 # full throat, no folds
     if not cut_mouth: return d
     g, xr, _ = mouth(p)
-    return ss(d, np.maximum(np.maximum(g - 0.0015, -xr * 0.6), np.abs(p[..., 1]) - MOUTH_WIDE), 0.012)
+    d = ss(d, np.maximum(np.maximum(g, -xr * 0.6), np.abs(p[..., 1]) - MOUTH_WIDE), 0.004)
+    return ss(d, ell(p, (0.130, 0, -0.090), (0.055, 0.052, 0.020)), 0.006)             # hollow behind the lips, seen when open
 
 def skin(p):
     d = su(body(p), head(hs(p)) * F(HEAD), 0.045)
     return d + 0.0022 * noise(p * A(0.45, 1, 1), 60, 1)                                # a hint of fur
 
 def tongue(p):
-    q = hs(p); zl = lambda x: -0.088 - SMILE_OPEN * float(sm(-0.004, 0.085, F(x - MOUTH_BACK)))
-    a, b = 0.100, MUZZLE_TIP - 0.006; y = q[..., 1]; f = q.copy(); f[..., 1] = y * .42
+    q = hs(p); zl = lambda x: -0.101
+    a, b = 0.100, MUZZLE_TIP + 0.012; y = q[..., 1]; f = q.copy(); f[..., 1] = y * .42
     t = cap(f, (a, 0, zl(a) + .016), (b - .025, 0, zl(b) + .016), .012, .0145)
     t = su(t, cap(f, (b - .025, 0, zl(b) + .016), (b + .014, 0, zl(b) + .004), .0145, .0150), .014)
     t = su(t, ell(q, (b + .019, 0, zl(b) - .022), (.0135, .038, .044), ry=-6), .014)
@@ -229,12 +231,12 @@ def paint(P):
         mask(ell(h, (0.160, 0, -0.145), (0.150, 0.110, 0.075)), .016), mask(ell(h, (0.245, 0, -0.080), (0.165, 0.108, 0.078)), .016),
         mask(ell(h, (0.150, 0, 0.070), (0.085, 0.024, 0.120)), .012), mask(ell(hm, (0.085, 0.090, -0.112), (0.135, 0.095, 0.068)), .02)]))
     c = mix(c, white, 0.42 * mask(ell(hm, (0.122, 0.060, 0.070), (0.05, 0.021, 0.013), rx=4), .008))
-    q = ear_space(hm); _, s = ear(q)
-    c = mix(c, lin(PINK) * .55 + white * .45, (1 - sm(-.004, .012, s)) * sm(.000, .022, q[:, 2]) * (q[:, 0] > -0.004))
+    q = ear_space(hm); e, s = ear(q)
+    c = mix(c, lin(PINK) * .55 + white * .45, (1 - sm(-.004, .012, s)) * sm(.000, .022, q[:, 2]) * (q[:, 0] > -0.004) * (1 - sm(.003, .014, e)))
     o, a = eye_opening(hm); below = sm(.004, -.006, (hm - A(*EYE_AT)) @ A(*GAZE_UP))
     c = mix(c, dark, (1 - sm(.0008, .0050, o)) * (a > 0) * (ln(hm - A(*EYE_AT)) < .05) * (.75 - .55 * below))
     g, xr, _ = mouth(h); ends = sm(-.004, .030, xr) * (1 - sm(MOUTH_WIDE - .012, MOUTH_WIDE + .002, np.abs(h[:, 1])))
-    c = mix(c, lin(LIP), (1 - sm(.0010, .0050, g)) * ends)
+    c = mix(c, lin(LIP), (1 - sm(.0005, .0035, g)) * ends)
     c = mix(c, lin(MOUTH), sm(.003, .010, -head(h, cut_mouth=False)) * (g < .012) * (xr > -.02))      # inside the mouth
     return mix(b, c, in_head)
 
@@ -253,7 +255,7 @@ BONES = {
     "Root": (None, (0, 0, 0)), "Body": ("Root", (-0.05, 0, 0.40)), "Hips": ("Body", (-0.30, 0, 0.40)),
     "Chest": ("Body", (0.10, 0, 0.40)), "Belly": ("Body", (-0.07, 0, 0.30)), "Neck": ("Chest", (0.23, 0, 0.52)),
     "Head": ("Neck", _h(-0.075, 0, -0.055)), "Jaw": ("Head", _h(0.045, 0, -0.095)),
-    "Tongue1": ("Jaw", _h(0.105, 0, -0.105)), "Tongue2": ("Tongue1", _h(MUZZLE_TIP + 0.010, 0, -0.112)),
+    "Tongue1": ("Jaw", _h(0.105, 0, -0.095)), "Tongue2": ("Tongue1", _h(MUZZLE_TIP + 0.028, 0, -0.092)),
     **{f"Ear.{n}": ("Head", _h(*_side(EAR_AT, s))) for n, s in (("L", 1), ("R", -1))},
     **{f"LidTop.{n}": ("Head", _h(*_side(EYE_AT, s))) for n, s in (("L", 1), ("R", -1))},
     **{f"LidLow.{n}": ("Head", _h(*_side(EYE_AT, s))) for n, s in (("L", 1), ("R", -1))},

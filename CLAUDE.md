@@ -138,13 +138,15 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
 ## Our own dogs (from scratch, started 2026-12-29)
 
 - The owner did not like the free model's animation, so we make our own dogs with code. First one:
-  a fat Corgi (`Resources/Pets/corgi2`, not in the default pets yet). Owner's taste: natural
+  a fat Corgi (`Resources/Pets/corgi`, in the app since 2026-12-29; the old recolored one is in git before that). Owner's taste: natural
   proportions, short muzzle, small ears, tiny tail, closed soft smile most of the time, tongue
   out only sometimes. Always show pictures or videos and ask before settling on a look.
 - `make corgi` builds it in two steps. `tools/corgi/shape.py` has the body as math (signed
   distance functions), paint, bones and bone weights; `mesh.py` turns that into a light mesh
-  (21,000 triangles, about 10 s, cached in `build/corgi-mesh.npz`); `motion.py` poses the bones for every
+  (29,000 triangles, about 10 s, cached in `build/corgi-mesh.npz`); `motion.py` poses the bones for every
   frame and writes the model files (1 s, so movement is quick to tune).
+- The mouth is sculpted closed and the jaw bone opens it. The other way around left a dark gap,
+  a short chin and folds, which looked like an old person without teeth from the side.
 - Proportions are the numbers at the top of `shape.py`. Movements are plain functions of time in
   `motion.py` (`idle`, `walk`, `run`, `sit`, `lie`, `sleep`, `bark`, `happy`, ...); legs are solved
   from where the paws should be, so paws do not slide. `follow` adds ears, belly and tongue that
@@ -156,12 +158,14 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
 - Model format is now DFM2: 56 bytes per vertex, the last 4 are painted color and gloss.
 - `states.<name>.intro` in pet.json plays a clip once before the state's own clip (sitting down);
   `introAfter` picks one by the state before (`SitUp` when idle follows sit).
-- `scripts/film.sh corgi2 out.mp4 "walk@-0.4:4,sit@-0.7:6"` films a pet with the app's renderer
+- `scripts/film.sh corgi out.mp4 "walk@-0.4:4,sit@-0.7:6"` films a pet with the app's renderer
   (needs ffmpeg). `tools/spikes/corgi_look.py` is the look study with all earlier versions.
 - Measured with three new Corgis on two displays (laptop and 5120 px monitor), optimized build:
   walking 2.5% CPU, idle 1.4%, running 2.4%, sleeping 0.6%, 199 to 202 MB (old dogs in the same
   setup: 192 to 196 MB). Memory is right at the 200 MB budget, so watch it when more own models
   are added.
+- Live check with the real mix (old Shiba and Golden, new Corgi), two displays: 193 MB, 2.6% CPU.
+- `personality.bounce` must stay 0 for our own dogs: it lifts the whole dog, paws included.
 - To measure without touching the owner's settings or stats, run the optimized binary with
   `CFFIXED_USER_HOME=<temp folder>` and a settings.json that turns the watcher off.
 
@@ -283,7 +287,6 @@ about 0.07 ms of CPU per frame (RealityKit: 0.55 ms), and three dogs cost about 
 - Barks are CC0 Freesound previews, set to one loudness with `tools/normalize_sound.py`.
 - Owner tested on 2026-12-29: barks, petting, dragging, a real browser distraction. Not tested
   by the owner yet: dogs walking between displays.
-- Corgi legs are not really shorter (whole-body stretch). Needs a mesh edit in Blender.
 - Treats and balls are plain colored balls; nothing is carried.
 - Settings lists are plain text, one entry per line (plus a menu to add a running app).
 - Opening the Settings window adds memory while it is open (not measured against the budget).

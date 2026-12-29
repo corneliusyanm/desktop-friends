@@ -1,6 +1,6 @@
 #!/bin/bash
 # Films a pet with the app's own renderer. Usage: scripts/film.sh <pet> <out.mp4> <states> [zoom] [WxH points] [start x] [lower]
-# Example: scripts/film.sh corgi2 walk.mp4 "walk@-0.2:4" 2 600x300 -0.6
+# Example: scripts/film.sh corgi walk.mp4 "walk@-0.2:4" 2 600x300 -0.6
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 SIZE=${5:-600x300}; W=${SIZE%x*}; H=${SIZE#*x}

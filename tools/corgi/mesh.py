@@ -12,7 +12,7 @@ import openvdb as vdb
 import shape as S
 
 out, *rest = sys.argv[sys.argv.index("--") + 1:]
-TRIS = int(rest[0]) if rest else 17000
+TRIS = int(rest[0]) if rest else 25000
 F = np.float32
 
 def grid_mesh(f, lo, hi, step):
@@ -57,7 +57,7 @@ one = lambda n, name: np.eye(len(S.NAMES))[[S.NAMES.index(name)] * n]
 flat = lambda n, hexc: np.tile(S.lin(hexc), (n, 1))
 
 # Skin
-P, Q = grid_mesh(S.skin, [-0.80, -0.42, -0.04], [0.95, 0.42, 1.20], 0.0055)
+P, Q = grid_mesh(S.skin, [-0.80, -0.42, -0.04], [0.95, 0.42, 1.20], 0.0042)
 P = P.astype(F); h = S.hs(P); hm = S.mir(h)
 inhead = 1 - S.sm(-.03, .05, S.head(h) * S.HEAD - S.body(P))
 g, xr, _ = S.mouth(h); o, a = S.eye_opening(hm)
@@ -65,8 +65,8 @@ detail = np.maximum((1 - S.sm(.004, .020, np.abs(g))) * (xr > -.02) * (np.abs(h[
 # Colors live on the points, so keep more of them where the paint changes.
 C = S.paint(P); e = np.concatenate([Q[:, [0, 1]], Q[:, [1, 2]]]); change = np.zeros(len(P))
 np.maximum.at(change, e[:, 0], np.abs(C[e[:, 0]] - C[e[:, 1]]).max(1)); np.maximum.at(change, e[:, 1], change[e[:, 0]])
-edge = S.sm(.01, .06, change)
-P, T = decimate(P, Q, TRIS, np.clip(0.25 * inhead + detail * inhead + 0.55 * edge, 0, 1))
+edge = S.sm(.008, .045, change)
+P, T = decimate(P, Q, TRIS, np.clip(0.30 * inhead + detail * inhead + 0.55 * edge, 0, 1))
 W = S.face_weights(P, smooth(S.body_weights(P), T, len(P), 6))
 parts.append((P, T, normals(S.skin, P), S.paint(P), np.zeros(len(P)), W))
 
@@ -74,7 +74,7 @@ parts.append((P, T, normals(S.skin, P), S.paint(P), np.zeros(len(P)), W))
 c = S.from_head(S.MUZZLE_TIP, 0, -0.13)
 P, Q = grid_mesh(S.tongue, list(c + np.array([-0.16, -0.08, -0.12])), list(c + np.array([0.09, 0.08, 0.10])), 0.004)
 P, T = decimate(P.astype(F), Q, 500); x = S.hs(P)[:, 0]
-w = S.sm(S.MUZZLE_TIP - .020, S.MUZZLE_TIP + .012, x)[:, None]
+w = S.sm(S.MUZZLE_TIP - .002, S.MUZZLE_TIP + .030, x)[:, None]
 parts.append((P, T, normals(S.tongue, P), flat(len(P), S.TONGUE), np.full(len(P), .35), one(len(P), "Tongue1") * (1 - w) + one(len(P), "Tongue2") * w))
 
 def ball(center, radii, basis, color, gloss, bone, keep=None, rings=10, segs=16):
@@ -88,7 +88,7 @@ def ball(center, radii, basis, color, gloss, bone, keep=None, rings=10, segs=16)
     col = color(d) if callable(color) else flat(len(d), color)
     parts.append(((S.HEAD_AT + p * S.HEAD).astype(F), t, n, col, np.full(len(d), gloss), one(len(d), bone)))
 
-nose = (S.MUZZLE_TIP + 0.018, 0, -0.025)
+nose = (S.MUZZLE_TIP + 0.027, 0, -0.021)
 ball(nose, [v * S.NOSE_SIZE for v in (.024, .036, .024)], np.eye(3), S.NOSE_COLOR, .8, "Head")
 for name, s in (("L", 1), ("R", -1)):
     M = np.array([1, s, 1]); c = np.array(S.EYE_AT) * M; e = S.EYES
@@ -107,7 +107,7 @@ for name, s in (("L", 1), ("R", -1)):
         ang = lambda d, sg=sg: np.degrees(np.arctan2(d[:, 2] * sg, d[:, 0]))
         def color(d, ang=ang):
             w = (1 - S.sm(-44, -34, ang(d)))[:, None]; return S.lin(S.COAT) * (1 - w) + S.lin(S.DARK) * w
-        ball(c, [(.0338 if sg > 0 else .0344) * e] * 3, B, color, 0, f"{bone}.{name}", keep=lambda d, ang=ang: (ang(d) > -50) & (ang(d) < 125), rings=24, segs=20)
+        ball(c, [(.0342 if sg > 0 else .0349) * e] * 3, B, color, 0, f"{bone}.{name}", keep=lambda d, ang=ang: (ang(d) > -50) & (ang(d) < 125), rings=24, segs=20)
 
 n = 0; idx = []
 for p in parts: idx.append(p[1] + n); n += len(p[0])
