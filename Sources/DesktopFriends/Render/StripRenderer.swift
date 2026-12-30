@@ -330,6 +330,8 @@ final class StripRenderer {
             var model = pet.modelMatrix
             var slice = SIMD2<Float>(1 / Float(ordered.count), Float(slot) / Float(ordered.count))
             encoder.setVertexBytes(&slice, length: MemoryLayout<SIMD2<Float>>.stride, index: 5)
+            var faceCenter = pet.faceCenter
+            encoder.setVertexBytes(&faceCenter, length: MemoryLayout<SIMD4<Float>>.stride, index: 6)
             encoder.setVertexBuffer(pet.asset.vertexBuffer, offset: 0, index: 0)
             encoder.setVertexBytes(&model, length: MemoryLayout<simd_float4x4>.stride, index: 2)
             pet.palette.withUnsafeBytes { raw in

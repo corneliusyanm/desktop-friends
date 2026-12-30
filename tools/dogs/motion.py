@@ -58,7 +58,7 @@ class Pose:
         self.turn("Jaw", pitch=3.5 * max(1 - 4 * open_, 0) - JAW_OPEN * open_ - 3.0 * pant * open_)
         if S.B.get("JAW_SLIM"): self.scale("Jaw", y=1 - S.B["JAW_SLIM"] * min(open_, 1))      # the lower jaw is narrower than the lips above it
         t = ease(tongue); self.tongue_out = t
-        self.move("Tongue1", x=-0.125 * (1 - t), z=0.004 * (1 - t)); self.scale("Tongue1", x=0.55 + 0.45 * t, y=0.6 + 0.4 * t, z=0.25 + 0.75 * t)
+        self.move("Tongue1", x=-0.125 * (1 - t), z=0.004 * (1 - t) + S.B.get("TONGUE_LIFT", 0) * t); self.scale("Tongue1", x=0.55 + 0.45 * t, y=0.6 + 0.4 * t, z=0.25 + 0.75 * t)
         self.turn("Tongue2", pitch=55 * (1 - t) + 7 * pant); self.scale("Tongue2", x=0.5 + 0.5 * t, z=0.3 + 0.7 * t + 0.06 * pant)
         for s, k in SIDES:
             axis = getattr(S, "level", np.array)(S.GAZE_SIDE * (1, k, 1) * k)
@@ -67,10 +67,11 @@ class Pose:
             top_edge = 50 - 62 * blink - (45 - arch) * joy; low_edge = max(-50 + S.B.get("SQUINT", 100) * squint * (1 - joy), -50 + 45 * blink, -50 + (69 + arch) * joy)
             low_edge = min(low_edge, top_edge + 9); top, low = top_edge + 50, 50 - low_edge
             self.rot[N[f"LidTop.{s}"]] = R(axis, -top); self.rot[N[f"LidLow.{s}"]] = R(axis, low)
-            if hasattr(S, "level"): v = 1 + .14 * min(max(blink, joy), 1); self.scale(f"LidTop.{s}", v, v, v); self.scale(f"LidLow.{s}", v, v, v)      # closed lids cover the rim of the eye
+            if hasattr(S, "level"): v = 1 + .14 * min(max(blink, joy), 1) - (.30 * ease((max(blink, joy) - .74) / .2) if f"Plug.{s}" in N else 0); self.scale(f"LidTop.{s}", v, v, v); self.scale(f"LidLow.{s}", v, v, v)      # closed lids cover the rim of the eye
             if f"Rim.{s}" in N: v = 1 - .16 * ease(1.6 * max(blink, joy)); self.scale(f"Rim.{s}", v, v, v)      # the dark rim sinks away under shut lids
             if f"Plug.{s}" in N: v = .33 + .67 * ease((max(blink, joy) - .72) / .2); self.scale(f"Plug.{s}", v, v, v)      # fur fills the socket once it is shut
-            if f"Lash.{s}" in N: v = .33 + .67 * ease((blink * (1 - joy) - .72) / .2); self.scale(f"Lash.{s}", v, v, v)      # happy eyes have the lids' own arch instead
+            if f"Lash.{s}" in N: v = .33 + .67 * ease((blink * (1 - joy) - .72) / .2); self.scale(f"Lash.{s}", v, v, v)      # happy eyes arch up: the Joy line
+            if f"Joy.{s}" in N: v = .33 + .67 * ease((joy - .72) / .2); self.scale(f"Joy.{s}", v, v, v)
             self.turn(f"Ear.{s}", pitch=-ears * 12, roll=-k * ears * 5)
         self.turn("Head", roll=tilt)
 
@@ -530,7 +531,8 @@ for name, fn, length, loop in CLIPS:
     clips.append(dict(name=name, start=at / FPS, end=(at + n) / FPS, frames=n + 1)); frames += rows; at += n + 1
 P, NN = D["P"] @ Y.T, D["N"] @ Y.T; C = np.clip(D["C"], 0, 1); srgb = np.where(C <= .0031308, C * 12.92, 1.055 * C**(1 / 2.4) - .055)
 nv = len(P); v = np.zeros(nv, dtype=[("p", "<3f4"), ("n", "<3f4"), ("w", "<4f4"), ("j", "<4u2"), ("m", "<u2", 2), ("c", "u1", 4)])
-v["p"], v["n"], v["w"], v["j"] = P, NN, D["W"], D["J"]; v["c"][:, :3] = np.round(srgb * 255); v["c"][:, 3] = np.clip(D["G"], 0, 1) * 255; v["m"][:, 0] = D["M"]                 # 1: long hair, 2: inside of the mouth
+v["p"], v["n"], v["w"], v["j"] = P, NN, D["W"], D["J"]; v["c"][:, :3] = np.round(srgb * 255); v["c"][:, 3] = np.clip(D["G"], 0, 1) * 255; v["m"][:, 0] = D["M"]                 # 1: long hair, 2: inside of the mouth, 3: face
+FACE = {} if getattr(S, "FACE_CENTER", None) is None else dict(faceCenter=[float(x) for x in Y @ np.array(S.FACE_CENTER)])      # the hair on the face fans out from here
 bind = []
 for i in range(len(N)): t = -(Y @ REST[i]); bind += [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, *t, 1]
 os.makedirs(out_dir, exist_ok=True); T = D["T"].astype("<u4").ravel()
@@ -538,6 +540,6 @@ with open(f"{out_dir}/model.bin", "wb") as f:
     f.write(b"DFM2" + struct.pack("<5I", nv, len(T), len(N), len(frames), v.dtype.itemsize)); f.write(v.tobytes()); f.write(T.tobytes())
     f.write(np.array(bind, "<f4").tobytes()); f.write(np.array(frames[0], "<f4").tobytes()); f.write(np.array(frames, "<f4").tobytes())
 json.dump(dict(format="desktop-friends-model", version=2, fps=FPS, frameCount=len(frames), timelineDuration=len(frames) / FPS, vertexCount=nv, indexCount=len(T), triangles=len(T) // 3,
-               bounds=dict(min=[float(x) for x in P.min(0)], max=[float(x) for x in P.max(0)]), materials=[dict(name="Paint", color="#FFFFFF"), dict(name="Hair", color="#FFFFFF"), dict(name="Mouth", color="#FFFFFF")],
-               joints=S.NAMES, parents=S.PARENTS, clips=clips), open(f"{out_dir}/model.json", "w"), indent=1)
+               bounds=dict(min=[float(x) for x in P.min(0)], max=[float(x) for x in P.max(0)]), materials=[dict(name="Paint", color="#FFFFFF"), dict(name="Hair", color="#FFFFFF"), dict(name="Mouth", color="#FFFFFF")] + ([dict(name="Face", color="#FFFFFF")] if FACE else []),
+               joints=S.NAMES, parents=S.PARENTS, clips=clips, **FACE), open(f"{out_dir}/model.json", "w"), indent=1)
 print("wrote", out_dir, "frames", len(frames), "stride", v.dtype.itemsize, "drops", {k: round(v, 3) for k, v in DROP.items()})

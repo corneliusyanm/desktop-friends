@@ -76,15 +76,19 @@ np.maximum.at(change, e[:, 0], np.abs(C[e[:, 0]] - C[e[:, 1]]).max(1)); np.maxim
 edge = S.sm(.008, .045, change)
 P, T = decimate(P, Q, TRIS, np.clip(.30 + .10 * inhead + .50 * np.clip(detail, 0, 1.5) * inhead + .25 * edge, 0, 1))
 W = S.face_weights(P, smooth(S.body_weights(P), T, len(P), S.B.get("SOFT", 6)))
-wet, bare = S.in_mouth(P), S.is_nose(P)           # everything else is fur: there the last number is the hair length instead of the gloss
+skin_points = P; wet, bare = S.in_mouth(P), S.is_nose(P)           # everything else is fur: there the last number is the hair length instead of the gloss
 parts.append((P, T, normals(S.skin, P), S.paint(P), np.where(wet, 0, np.where(bare, S.gloss(P), S.hair_length(P))), W))
 
 # Tongue: the tip has its own bone
 c, a, b = getattr(S, "TONGUE_BOX", (S.from_head(S.MUZZLE_TIP, 0, -0.13), (-0.16, -0.08, -0.12), (0.09, 0.08, 0.10)))
-P, Q = grid_mesh(S.tongue, list(c + np.array(a)), list(c + np.array(b)), 0.0024)
-P, T = decimate(P.astype(F), Q, 1400); x = S.hs(P)[:, 0]
+P, Q = grid_mesh(S.tongue, list(c + np.array(a)), list(c + np.array(b)), S.B.get("TONGUE_GRID", 0.0024))
+P, T = decimate(P.astype(F), Q, 3600 if "TONGUE_GRID" in S.B else 1400)
+if "TONGUE_GRID" in S.B: P = smooth(P.astype(np.float64), T, len(P), 5).astype(F)      # its thin edge comes out of the grid like a saw
+x = S.hs(P)[:, 0]
 bend = getattr(S, "TONGUE_BEND", S.MUZZLE_TIP); w = S.sm(bend - .030, bend - .002, x)[:, None]
-parts.append((P, T, normals(S.tongue, P), flat(len(P), S.TONGUE), np.full(len(P), .16), one(len(P), "Tongue1") * (1 - w) + one(len(P), "Tongue2") * w))
+pink = flat(len(P), S.TONGUE)
+if getattr(S, "FACE_CENTER", None) is not None: y = np.abs(S.hs(P)[:, 1]); pink = pink * (1 - .17 * np.exp(-(y / .008)**2) - .28 * (1 - S.sm(bend - .110, bend - .010, x)))[:, None]      # a soft line down the middle, darker toward the throat
+parts.append((P, T, normals(S.tongue, P), pink, np.full(len(P), .16), one(len(P), "Tongue1") * (1 - w) + one(len(P), "Tongue2") * w))
 
 def ball(center, radii, basis, color, gloss, bone, keep=None, rings=10, segs=16):
     """Ellipsoid in head space. `basis` rows are its axes. `keep(direction)` cuts it."""
@@ -106,7 +110,7 @@ def eyeball(c, e, L):
         spokes = .10 * np.sin(np.arctan2(d[:, 2], d[:, 1]) * 11 + 1.3) * S.sm(size, size + .15, away)
         col = mix(flat(len(d), S.B["IRIS"]), S.B["IRIS_LIGHT"], np.clip((1 - S.sm(size, .88, away)) * .60 + .55 * S.sm(.05, .60, -d[:, 2]) + spokes, 0, 1))
         col = mix(col, S.B["LINER"], .90 * S.sm(.80, .98, away)); col = mix(col, S.PUPIL, 1 - S.sm(size - .05, size + .05, away))
-        return col * (1 - .55 * S.sm(.18, .58, d[:, 2]))[:, None]
+        return col * (1 - S.B.get("LID_SHADE", .55) * S.sm(.18 if "LID_SHADE" not in S.B else .02, .58 if "LID_SHADE" not in S.B else .50, d[:, 2]))[:, None]
     ball(c, [.0315 * e] * 3, L, color, S.B["EYE_GLOSS"], "Head", rings=44, segs=36)
 
 def liner(c, e, B, bone):
@@ -146,9 +150,9 @@ def plug(c, e, B, bone):
     x = p[t]; n_ = normals(lambda x: S.head(x, cut_mouth=False, cut_eyes=False), p.astype(F)); facing = (np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]) * n_[t[:, 0]]).sum(1); t = np.where((facing < 0)[:, None], t[:, [0, 2, 1]], t)
     at = (S.HEAD_AT + level(p) * S.HEAD).astype(F); parts.append((at, t, level(n_), S.paint(at, eyes=False), np.zeros(len(p)), one(len(p), bone)))
 
-def lash_line(c, e, B, bone):
-    """The soft curve of an eye shut in a blink or in sleep, thin at both ends."""
-    W = S.EYE_SHAPE[0]; u = np.linspace(-1.02, .98, 26); arch = np.maximum(1 - u**2, 0); mid = -.0095 * arch**.8 + S.EYE_TILT * u * W; half = .0004 + .0013 * arch**.6; a = np.linspace(.085, .0, 120); rows = []
+def lash_line(c, e, B, bone, joy=False):
+    """The soft curve of an eye shut in a blink or in sleep, thin at both ends. Happy eyes arch up instead."""
+    W = S.EYE_SHAPE[0]; u = np.linspace(-1.02, .98, 26); arch = np.maximum(1 - u**2, 0); mid = (.0165 * arch**.8 - .0075 if joy else -.0095 * arch**.8) + S.EYE_TILT * u * W; half = .0004 + (.0019 if joy else .0013) * arch**.6; a = np.linspace(.085, .0, 120); rows = []
     for k in (-1.0, 0.0, 1.0):
         flat_ = ((u * W)[:, None] * B[1] + (mid + k * half)[:, None] * B[2]) * e; P_ = (c + flat_)[:, None] + a[None, :, None] * B[0]
         hit = S.head(P_.reshape(-1, 3).astype(F), cut_mouth=False, cut_eyes=False).reshape(len(u), -1) < 0; at = c + flat_ + np.where(hit.any(1), a[np.argmax(hit, 1)], .03 * e)[:, None] * B[0]
@@ -157,6 +161,8 @@ def lash_line(c, e, B, bone):
     x = p[t]; n_ = normals(lambda x: S.head(x, cut_mouth=False, cut_eyes=False), p.astype(F)); facing = (np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]) * n_[t[:, 0]]).sum(1); t = np.where((facing < 0)[:, None], t[:, [0, 2, 1]], t)
     parts.append(((S.HEAD_AT + level(p) * S.HEAD).astype(F), t, level(n_), flat(len(p), S.B["LASH"]), np.zeros(len(p)), one(len(p), bone)))
 
+furry, soft = [], []      # parts that count as face fur, and parts without edge light (only on dogs with a "face")
+faced = getattr(S, "FACE_CENTER", None) is not None
 lid_size = getattr(S, "lid_size", lambda up, side: .0342 if side > 0 else .0349)
 for name, s in (("L", 1), ("R", -1)):
     M = np.array([1, s, 1]); c = np.array(S.EYE_AT) * M; e = S.EYES
@@ -164,8 +170,8 @@ for name, s in (("L", 1), ("R", -1)):
     fine = "IRIS_LIGHT" in S.B                          # the Golden and the Corgi; the Shiba keeps its plain dark eyes
     look = np.array([1, (.34 if fine else .30) * s, .05 if fine else .03]); look /= np.linalg.norm(look)
     side = np.cross([0, 0, 1], look); side /= np.linalg.norm(side); L = np.array([look, side, np.cross(look, side)])
-    if fine: eyeball(c, e, L); liner(c, e, B * np.array([[1], [s], [1]]), f"Rim.{name}")      # its side axis points outward on both eyes
-    if f"Plug.{name}" in S.NAMES: Bo = B * np.array([[1], [s], [1]]); plug(c, e, Bo, f"Plug.{name}"); lash_line(c, e, Bo, f"Lash.{name}")
+    if fine: soft.append(len(parts)); eyeball(c, e, L); furry.append(len(parts)); liner(c, e, B * np.array([[1], [s], [1]]), f"Rim.{name}")      # its side axis points outward on both eyes
+    if f"Plug.{name}" in S.NAMES: Bo = B * np.array([[1], [s], [1]]); furry.append(len(parts)); plug(c, e, Bo, f"Plug.{name}"); lash_line(c, e, Bo, f"Lash.{name}"); lash_line(c, e, Bo, f"Joy.{name}", joy=True)
     else:
         ball(c, [.0315 * e] * 3, L, S.IRIS, S.B.get("EYE_GLOSS", .9), "Head")
         ball(c + L[0] * .0008, [.0318 * e, .0215 * e, .0215 * e], L, S.PUPIL, S.B.get("EYE_GLOSS", .9), "Head")
@@ -189,11 +195,15 @@ for name, s in (("L", 1), ("R", -1)):
         if hasattr(S, "lid_size"):                      # and catch the light like the skin around them: its normals, turned back to the open lid
             k = shut - U.ravel(); m_ = normals(lambda x: S.head(x, cut_mouth=False, cut_eyes=False), q.astype(F)) @ B.T; k = -k * sg; n_ = np.stack([m_[:, 0] * np.cos(k) - m_[:, 2] * np.sin(k), m_[:, 1], m_[:, 0] * np.sin(k) + m_[:, 2] * np.cos(k)], -1) @ B
         if S.B.get("PAINT") == "shiba" and sg > 0: fur = S.lin(S.COAT)
-        parts.append((at, t, level(n_), fur * (1 - edge) + lash * edge, np.full(len(d), .02), one(len(d), f"{bone}.{name}")))
+        if faced: fur = np.median(fur[np.abs(np.degrees(A).ravel()) < 40], 0) * .6 + S.lin(S.B["HEAD_COAT"]) * .4      # one even tone: happy, blinking and sleeping eyes put the lids in different spots
+        furry.append(len(parts)); parts.append((at, t, level(n_), fur * (1 - edge) + lash * edge, np.full(len(d), .02), one(len(d), f"{bone}.{name}")))
 
+if faced:
+    for i in furry: p = parts[i]; parts[i] = (*p[:4], np.where(p[3].sum(1) < .20, 0, S.hair_length(p[0])), p[5])      # the dark rim itself stays smooth
+kind = lambda i, p: (3 if i in furry else 2 if i in soft else 0) if faced else int(len(p[0]) == 221)
 n = 0; idx = []
 for p in parts: idx.append(p[1] + n); n += len(p[0])
 cat = lambda i: np.concatenate([p[i] for p in parts])
 W = cat(5); order = np.argsort(-W, axis=1)[:, :4]; w4 = np.take_along_axis(W, order, 1); w4 /= w4.sum(1, keepdims=True)
-np.savez(out, M=np.concatenate([np.where(wet, 2, np.where(bare, 0, 1)), np.concatenate([np.full(len(p[0]), int(len(p[0]) == 221)) for p in parts[1:]])]), P=cat(0), T=np.concatenate(idx), N=cat(2), C=cat(3), G=cat(4), J=order, W=w4)
+np.savez(out, M=np.concatenate([np.where(wet, 2, np.where(bare, 0, np.where(S.on_face(skin_points), 3, 1) if hasattr(S, "on_face") else 1)), np.concatenate([np.full(len(p[0]), kind(i, p)) for i, p in enumerate(parts) if i])]), P=cat(0), T=np.concatenate(idx), N=cat(2), C=cat(3), G=cat(4), J=order, W=w4)
 print("vertices", n, "triangles", sum(len(p[1]) for p in parts), [len(p[1]) for p in parts][:3])

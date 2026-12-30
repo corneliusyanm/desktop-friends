@@ -219,6 +219,8 @@ struct ModelIndex: Decodable, Equatable, Sendable {
     var joints: [String]
     var parents: [Int]
     var clips: [Clip]
+    /// Where the hair on the face fans out from (just behind the nose), for models with a "Face" material.
+    var faceCenter: [Float]?
 
     func clip(named name: String) -> Clip? { clips.first { $0.name == name } }
 

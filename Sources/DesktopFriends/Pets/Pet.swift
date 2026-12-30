@@ -90,6 +90,8 @@ final class Pet {
     var drawOrder = Float.random(in: 0..<1)
     /// Linear RGB per material number (model defaults, recolored by pet.json).
     let materialColors: [SIMD4<Float>]
+    /// Where the hair on the face fans out from, in model space.
+    let faceCenter: SIMD4<Float>
     /// Blob shadow: center offset and half size in pet space (meters, y ignored).
     let shadowCenter: SIMD3<Float>
     let shadowHalfSize: SIMD2<Float>
@@ -117,6 +119,8 @@ final class Pet {
         baseRotation = simd_quatf(angle: definition.yawToFaceRightDegrees * .pi / 180, axis: [0, 1, 0])
         rig = Self.makeRig(definition: definition, data: data)
 
+        let center = data.index.faceCenter ?? []
+        faceCenter = center.count == 3 ? SIMD4(center[0], center[1], center[2], 0) : .zero
         var colors = data.index.materials.map { linearColor(hex: $0.color) ?? SIMD4(0.8, 0.8, 0.8, 1) }
         for (name, hex) in definition.colors {
             if let i = data.index.materialIndex(named: name), let color = linearColor(hex: hex) {

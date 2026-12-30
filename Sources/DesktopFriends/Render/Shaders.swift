@@ -35,6 +35,8 @@ enum Shaders {
         float hair;      // 0 smooth, 1 long hair (only for the "Hair" material)
         float3 rest;     // position and normal in the standing pose, so hair sticks to the skin
         float3 restNormal;
+        float face;      // 1 on a face whose hair fans out from the nose (the "Face" material)
+        float3 fromNose; // rest position seen from the point the hair fans out from
     };
 
     float hash31(float3 p) {
@@ -60,13 +62,22 @@ enum Shaders {
         return noise3(q * float3(7.0, 52.0, 52.0)) * 0.6 + noise3(q * float3(12.0, 118.0, 118.0) + 7.7) * 0.4;
     }
 
+    // Short hair on a face: fans out from the nose, strands get wider further away, 0...1.
+    float faceStrands(float3 d) {
+        float r = length(d) + 1e-5;
+        float3 way = d / r + (noise3(d * 22.0) - 0.5) * 0.10;
+        float far = smoothstep(0.05, 0.14, r);
+        return noise3(way * 17.0 + float3(0.0, r * 9.0, 0.0)) * (0.75 - 0.30 * far) + noise3(way * 41.0 + float3(r * 15.0, 0.0, 3.3)) * (0.25 + 0.30 * far);
+    }
+
     // GPU skinning: blend up to four joint matrices per vertex.
     vertex VertexOut pet_vertex(VertexIn in [[stage_in]],
                                 constant FrameUniforms &frame [[buffer(1)]],
                                 constant float4x4 &model [[buffer(2)]],
                                 constant float4x4 *palette [[buffer(3)]],
                                 constant float4 *colors [[buffer(4)]],
-                                constant float2 &depthSlice [[buffer(5)]]) {
+                                constant float2 &depthSlice [[buffer(5)]],
+                                constant float4 &faceCenter [[buffer(6)]]) {
         float4x4 skin = palette[in.joints.x] * in.weights.x
                       + palette[in.joints.y] * in.weights.y
                       + palette[in.joints.z] * in.weights.z
@@ -80,12 +91,14 @@ enum Shaders {
         out.normal = (model * (skin * float4(in.normal, 0.0))).xyz;
         float3 paint = in.paint.rgb * (in.paint.rgb * (in.paint.rgb * 0.305306011 + 0.682171111) + 0.012522878);
         out.color = colors[min(uint(in.material), 15u)].rgb * paint;
-        bool hairy = in.material == 1;     // material 1 is "Hair": the paint's alpha is the hair length
+        bool hairy = in.material == 1 || in.material == 3;     // "Hair" and "Face": the paint's alpha is the hair length
         out.gloss = hairy ? 0.0 : in.paint.a;
         out.hair = hairy ? in.paint.a : 0.0;
         out.dull = in.material == 2 ? 1.0 : (hairy ? 0.6 : 0.0);     // fur shines less than smooth skin
         out.rest = in.position;
         out.restNormal = in.normal;
+        out.face = in.material == 3 ? 1.0 : 0.0;
+        out.fromNose = in.position - faceCenter.xyz;
         return out;
     }
 
@@ -95,9 +108,13 @@ enum Shaders {
         float3 n = normalize(in.normal);
         float3 base = in.color;
         if (in.hair > 0.01) {
-            // Down and back on the sides, straight back on top and under the belly.
-            float top = smoothstep(0.45, 0.85, abs(normalize(in.restNormal).y));
-            float s = mix(hairStrands(in.rest, normalize(float3(-0.42, -0.90, 0.0))), hairStrands(in.rest, normalize(float3(-1.0, -0.12, 0.0))), top);
+            float s = 0.0;
+            if (in.face < 0.99) {
+                // Down and back on the sides, straight back on top and under the belly.
+                float top = smoothstep(0.45, 0.85, abs(normalize(in.restNormal).y));
+                s = mix(hairStrands(in.rest, normalize(float3(-0.42, -0.90, 0.0))), hairStrands(in.rest, normalize(float3(-1.0, -0.12, 0.0))), top);
+            }
+            if (in.face > 0.01) { s = mix(s, faceStrands(in.fromNose), in.face); }
             float k = (s - 0.5) * in.hair;
             base *= 1.0 + k * 0.95;
             n = normalize(n + float3(0.0, 1.0, 0.0) * k * 0.55);   // tips catch the light
