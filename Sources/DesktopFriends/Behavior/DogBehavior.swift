@@ -400,6 +400,28 @@ struct DogBehavior {
         }
     }
 
+    /// How much of the time it pants in what it does now. 0 keeps the mouth as the clip has it:
+    /// shut while walking and sleeping; running, being petted and the like bring their own face.
+    var pantShare: Double {
+        let ownFace: Set<String> = ["playBow", "sitHabit", "land", "sniff"]
+        switch state {
+        case .idle, .sit, .lie, .lookAtCursor:
+            if ownFace.contains(look.animation) { return 0 }
+            return quirk?.pant ?? personality.panting
+        default: return 0
+        }
+    }
+
+    /// How fast it gets warm now, 0...1.
+    var effort: Double {
+        switch state {
+        case .run: return 1
+        case .wander: return trotting ? 0.3 : 0.04
+        case .happy: return 0.5
+        default: return look.animation == "playBow" ? 0.5 : 0
+        }
+    }
+
     // MARK: Inside
 
     private mutating func interacted() {
@@ -730,6 +752,13 @@ struct DogBehavior {
                     eating = true
                     stateLength = 2.6
                 }
+            } else if legsLeft <= 0, !ahead, planned == nil, rng.chance(0.03) {
+                // Now and then it changes its mind and goes back.
+                enter(.idle, length: rng.uniform(3...8), context: context)
+                variant = "lookAround"
+                facingRight.toggle()
+                legsLeft = 1
+                planned = .wander
             } else if legsLeft > 0, !ahead {
                 // A short stop to look or sniff, then on.
                 enter(.idle, length: rng.uniform(3...9), context: context)

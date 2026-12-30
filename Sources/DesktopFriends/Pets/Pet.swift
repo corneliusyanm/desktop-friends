@@ -56,6 +56,8 @@ struct Rig {
     let neck: [Int]
     let tail: [Int]
     let ears: [Int]
+    /// Joints panting moves, over any clip.
+    let mouth: [(joint: Int, tongue: Bool)]
     /// Always-on joint turns for the breed's shape.
     let shape: [Turn]
     /// Always-on joint size factors for the breed's shape.
@@ -188,6 +190,9 @@ final class Pet {
             neck: (definition.bones.neck ?? []).compactMap(index.joint(named:)),
             tail: definition.bones.tail.compactMap(index.joint(named:)),
             ears: (definition.bones.ears ?? []).compactMap(index.joint(named:)),
+            mouth: (definition.bones.mouth ?? []).compactMap { name in
+                index.joint(named: name).map { (joint: $0, tongue: name.hasPrefix("Tongue")) }
+            },
             shape: (definition.shape ?? []).compactMap { turn in
                 guard let j = index.joint(named: turn.joint), turn.axis.count == 3 else { return nil }
                 return Rig.Turn(joint: j, axis: simd_normalize(SIMD3(turn.axis[0], turn.axis[1], turn.axis[2])),

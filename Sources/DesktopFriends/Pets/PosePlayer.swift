@@ -50,6 +50,9 @@ final class PosePlayer {
     var earPerk: Float = 0
     private var motionTime: Float = 0
 
+    /// Panting laid over the clip: jaw and tongue 0...1, and the place in the beat 0 ..< 1.
+    var pant: (jaw: Float, tongue: Float, phase: Double) = (0, 0, 0)
+
     private(set) var currentState: String?
 
     /// Speed of walking clips (the ground speed follows it, so paws do not slide).
@@ -180,9 +183,22 @@ final class PosePlayer {
             pet.look(at: target, weight: smooth(lookWeight), in: &pose)
         }
         pet.applyShape(to: &pose)
+        addPanting(to: &pose)
         addBodyMotion(to: &pose)
         addTailWag(to: &pose)
         pet.setPose(pose)
+    }
+
+    /// The mouth of the "pant" clip over whatever plays, plus a tiny nod with each breath.
+    private func addPanting(to pose: inout [JointPose]) {
+        guard pant.jaw > 0 || pant.tongue > 0, let name = pet.definition.states["pant"]?.clip,
+              let clip = pet.asset.data.index.clip(named: name) else { return }
+        pet.track.sample(clip, at: pant.phase * clip.duration, loop: true, into: &basePose)
+        for (j, tongue) in pet.rig.mouth { pose[j] = JointPose.mix(pose[j], basePose[j], tongue ? pant.tongue : pant.jaw) }
+        if let head = pet.rig.head {
+            let nod = (0.035 + 0.012 * sin(Float(pant.phase) * 2 * .pi)) * pant.jaw
+            pet.rotate(joint: head, in: &pose, by: nod, aroundPetAxis: [0, 0, 1])
+        }
     }
 
     /// Ear perk, bark head toss, and sway (slow swing while held).

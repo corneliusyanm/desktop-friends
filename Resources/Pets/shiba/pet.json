@@ -83,6 +83,9 @@
     },
     "trot": {
       "clip": "Trot"
+    },
+    "pant": {
+      "clip": "Pant"
     }
   },
   "poses": {},
@@ -122,13 +125,21 @@
         "BackPaw.R",
         "BackHock.R"
       ]
+    ],
+    "mouth": [
+      "Jaw",
+      "Tongue1",
+      "Tongue2",
+      "LidLow.L",
+      "LidLow.R"
     ]
   },
   "personality": {
     "sleepiness": 0.6,
     "curiosity": 0,
     "affection": 0.05,
-    "drama": 1.7
+    "drama": 1.7,
+    "panting": 0.04
   },
   "sounds": {
     "bark": "bark-shiba.wav"

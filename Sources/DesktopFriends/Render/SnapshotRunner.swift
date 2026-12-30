@@ -164,6 +164,9 @@ enum SnapshotRunner {
             let pieces = part.split(separator: ":"), name = pieces[0].split(separator: "@")
             return (String(name[0]), name.count > 1 ? Float(name[1]) ?? 0 : 0, Double(pieces[1]) ?? 1)
         }
+        // `DF_MOVIE_PANT=0.6`: pants that share of the time, as the app would.
+        let panting = DebugOptions.env["DF_MOVIE_PANT"].flatMap(Double.init) ?? 0
+        var pant = PantRhythm(seed: 3)
         pet.position.x = Float(DebugOptions.env["DF_MOVIE_X"] ?? "") ?? 0
         pet.yaw = segments.first?.yaw ?? 0
         var frame = 0
@@ -174,6 +177,8 @@ enum SnapshotRunner {
             for _ in 0..<Int(segment.seconds * 30) {
                 pet.yaw += (segment.yaw - pet.yaw) * 0.18
                 if ["walk", "run"].contains(segment.state) { pet.position.x += pet.groundSpeed(for: segment.state) / 30 }
+                pant.update(dt: 1.0 / 30, share: panting, effort: 0)
+                player.pant = (Float(pant.jaw), Float(pant.tongue), pant.phase)
                 player.advance(1.0 / 30)
                 player.apply()
                 let snap = try renderer.snapshot(pixelWidth: Int(size[0] * 2), pixelHeight: Int(size[1] * 2))

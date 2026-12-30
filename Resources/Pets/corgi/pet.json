@@ -93,6 +93,9 @@
         "sleep": "WakeUp",
         "lie": ""
       }
+    },
+    "pant": {
+      "clip": "Pant"
     }
   },
   "poses": {},
@@ -131,13 +134,21 @@
         "BackPaw.R",
         "BackHock.R"
       ]
+    ],
+    "mouth": [
+      "Jaw",
+      "Tongue1",
+      "Tongue2",
+      "LidLow.L",
+      "LidLow.R"
     ]
   },
   "personality": {
     "sleepiness": 0.4,
     "curiosity": 0.15,
     "affection": 0.4,
-    "drama": 1.0
+    "drama": 1.0,
+    "panting": 0.12
   },
   "sounds": {
     "bark": "bark-corgi.wav"
@@ -189,7 +200,8 @@
       "gaze": true,
       "wag": 0.5,
       "quick": true,
-      "rest": 45
+      "rest": 45,
+      "pant": 0.25
     },
     {
       "animation": "idle",

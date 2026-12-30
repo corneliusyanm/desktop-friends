@@ -86,6 +86,8 @@ struct PetDefinition: Decodable, Equatable, Sendable {
         var tail: [String]
         /// Axis in pet space the tail swings around. [0, 1, 0] swings it side to side.
         var tailWagAxis: [Float]
+        /// Joints the "pant" state lays over other clips: jaw, tongue, lower lids.
+        var mouth: [String]?
         /// Ear joints (their bases), perked when the pet is alert.
         var ears: [String]?
         /// Paw joints that are not children of their legs (IK style rigs), each with the leg
@@ -101,6 +103,8 @@ struct PetDefinition: Decodable, Equatable, Sendable {
         var curiosity: Double = 0.6
         /// Comes over to the cursor, rests next to other dogs, enjoys petting more.
         var affection: Double = 0.3
+        /// Share of the time it pants (mouth open, tongue out) while it rests, before anything warmed it up.
+        var panting: Double = 0.15
         /// Bouncy trot (0 = none).
         var bounce: Double = 0
         /// How big the bark is (1 = normal).
@@ -114,12 +118,13 @@ struct PetDefinition: Decodable, Equatable, Sendable {
             sleepiness = try c.decodeIfPresent(Double.self, forKey: .sleepiness) ?? d.sleepiness
             curiosity = try c.decodeIfPresent(Double.self, forKey: .curiosity) ?? d.curiosity
             affection = try c.decodeIfPresent(Double.self, forKey: .affection) ?? d.affection
+            panting = try c.decodeIfPresent(Double.self, forKey: .panting) ?? d.panting
             bounce = try c.decodeIfPresent(Double.self, forKey: .bounce) ?? d.bounce
             drama = try c.decodeIfPresent(Double.self, forKey: .drama) ?? d.drama
         }
 
         private enum CodingKeys: String, CodingKey {
-            case sleepiness, curiosity, affection, bounce, drama
+            case sleepiness, curiosity, affection, panting, bounce, drama
         }
     }
 
@@ -161,6 +166,8 @@ struct PetDefinition: Decodable, Equatable, Sendable {
         /// Looks at the viewer.
         var gaze: Bool?
         var wag: Float?
+        /// Share of the time it pants in this look (default: the pet's own `panting`).
+        var pant: Double?
         /// Shortest pause in seconds before it does this again.
         var rest: Double?
         /// Needs the full frame rate (quick movements).

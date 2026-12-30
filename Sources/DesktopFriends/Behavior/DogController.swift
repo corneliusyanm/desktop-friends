@@ -16,6 +16,7 @@ final class DogController {
     /// Called when the dog starts a bark (sound).
     var onBark: ((DogController) -> Void)?
     private var shownState: DogState = .idle
+    private var pant: PantRhythm
     private var yaw: Float = 0
     private var happyTime: Double = 0
     private var trotTime: Double = 0
@@ -24,6 +25,7 @@ final class DogController {
     init(pet: Pet, x: Float, seed: UInt64, liveliness: Liveliness = .active) {
         self.pet = pet
         player = PosePlayer(pet: pet)
+        pant = PantRhythm(seed: seed)
         behavior = DogBehavior(
             personality: pet.definition.personality,
             speeds: .init(walk: pet.groundSpeed(for: "walk"), run: pet.groundSpeed(for: "run"),
@@ -104,6 +106,8 @@ final class DogController {
         }
 
         player.pace = Double(look.pace)
+        pant.update(dt: dt, share: behavior.pantShare, effort: behavior.effort)
+        player.pant = (Float(pant.jaw), Float(pant.tongue), pant.phase)
         player.sway += ((behavior.state == .dragged ? 1 : 0) - player.sway) * min(1, Float(dt) * 4)
         // Two quick head tosses per bark.
         let t = Float(behavior.timeInState)

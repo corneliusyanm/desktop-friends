@@ -95,6 +95,9 @@
         "sit": "",
         "sitHabit": ""
       }
+    },
+    "pant": {
+      "clip": "Pant"
     }
   },
   "poses": {},
@@ -134,13 +137,21 @@
         "BackPaw.R",
         "BackHock.R"
       ]
+    ],
+    "mouth": [
+      "Jaw",
+      "Tongue1",
+      "Tongue2",
+      "LidLow.L",
+      "LidLow.R"
     ]
   },
   "personality": {
     "sleepiness": 0.4,
     "curiosity": 0.4,
     "affection": 0.95,
-    "drama": 1.0
+    "drama": 1.0,
+    "panting": 0.2
   },
   "sounds": {
     "bark": "bark-golden.wav"
@@ -190,7 +201,8 @@
       ],
       "face": 2.75,
       "gaze": true,
-      "wag": 0.25
+      "wag": 0.25,
+      "pant": 0.6
     },
     {
       "animation": "smile",
@@ -202,7 +214,8 @@
       ],
       "face": 2.1,
       "gaze": true,
-      "wag": 0.25
+      "wag": 0.25,
+      "pant": 0.6
     },
     {
       "animation": "sit",

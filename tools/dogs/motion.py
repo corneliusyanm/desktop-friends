@@ -137,13 +137,19 @@ def happy_pant(p, t, pant, open_=REST_OPEN, **face):
     k = dict(squint=.20 + .22 * pant); k.update(face)
     p.face(open_=open_ + (1 - open_) * pant, tongue=ease((pant - .25) / .75), pant=beat, **k)
 
+PANT = 1 / 3.0
+def pant_loop(t):
+    """Mouth open, tongue out, one beat. The app lays only the mouth of this over the other clips, when and
+    for how long it likes (PantRhythm), so panting never repeats in step with a movement."""
+    p = Pose(); p.face(open_=1, tongue=1, squint=.42, pant=.85 * wave(t, PANT)); return p
+
 def blinks(t, *at): return max(bump(t, a, .24) for a in at)
 
 # --- Movements. Each returns a Pose for time t.
 IDLE = 12.0
 def idle(t):
     """Stands, breathes, shifts its weight from side to side, glances around. Pants half of the time."""
-    p = Pose(); pant = hold(t, 1.6, 7.8, .45); side = steps(t, [(0.4, 1), (4.6, -.7), (9.4, .15)], IDLE, 1.1)
+    p = Pose(); pant = 0; side = steps(t, [(0.4, 1), (4.6, -.7), (9.4, .15)], IDLE, 1.1)
     breathe(p, t, 3.0)
     p.move("Body", y=.013 * side, x=.004 * side, z=-.004); p.turn("Body", roll=-1.6 * side); p.turn("Hips", roll=2.4 * side, yaw=1.6 * side); p.turn("Chest", yaw=-1.2 * side)
     look = steps(t, [(0.9, 7), (2.6, -4), (5.0, 5), (7.9, -9), (8.6, 0), (11.2, 0)], IDLE)
@@ -238,7 +244,7 @@ def sit_up(t):
 
 SITTING = 10.0
 def sit(t):
-    p = sit_pose(1.0); pant = hold(t, 3.6, 9.0, .45); breathe(p, t, 2.5, 1.3); tilt = 15 * hold(t, 1.0, 3.3, .32)
+    p = sit_pose(1.0); pant = 0; breathe(p, t, 2.5, 1.3); tilt = 15 * hold(t, 1.0, 3.3, .32)
     look = steps(t, [(0.5, -6), (3.4, 4), (6.2, -5), (9.2, 0)], SITTING); p.turn("Neck", yaw=.4 * look); p.turn("Head", yaw=.6 * look, pitch=5 * pant)
     lean = steps(t, [(0.8, 1), (5.4, -1), (9.0, 0)], SITTING, .9); p.move("Chest", y=.006 * lean); p.turn("Chest", roll=-1.2 * lean)
     happy_pant(p, t, pant, tilt=tilt, blink=blinks(t, .55, 3.45, 6.25, 9.25), ears=.7 * hold(t, .9, 3.3, .18) - .25 * pant); return p
@@ -263,7 +269,7 @@ def slerp(a, b, k):
 
 LYING = 10.0
 def lie(t):
-    p = lie_pose(1.0); pant = hold(t, 4.2, 9.2, .45); breathe(p, t, 3.333, 1.5)
+    p = lie_pose(1.0); pant = 0; breathe(p, t, 3.333, 1.5)
     look = steps(t, [(0.8, 10), (3.0, -8), (6.4, 6), (9.4, 0)], LYING, .3); p.turn("Neck", yaw=.4 * look); p.turn("Head", yaw=.6 * look, pitch=4 * pant)
     happy_pant(p, t, pant, squint=.30 + .15 * pant, blink=max(blinks(t, .85, 6.45, 9.45), .9 * bump(t, 3.0, .7)), ears=-.2); return p
 
@@ -356,7 +362,7 @@ def trot(t):
 # --- The Shiba's own ways: light on its feet, proud, a bit cat-like. Replaces clips of the same name.
 def shiba_idle(t):
     """Stands proud and still. Pants only now and then, and looks away as if it has better things to do."""
-    p = Pose(); pant = hold(t, 8.6, 11.4, .4); breathe(p, t, 3.0, .8); side = steps(t, [(0.6, 1), (5.8, -.8)], IDLE, .9)
+    p = Pose(); pant = 0; breathe(p, t, 3.0, .8); side = steps(t, [(0.6, 1), (5.8, -.8)], IDLE, .9)
     p.move("Body", y=.009 * side); p.turn("Body", roll=-1.0 * side); p.turn("Hips", roll=1.6 * side)
     away = steps(t, [(2.0, -26), (4.6, 6), (5.0, -26), (7.6, 0)], IDLE, .3); p.turn("Neck", yaw=.45 * away, pitch=2); p.turn("Head", yaw=.55 * away, pitch=steps(t, [(2.0, 5), (4.6, 0), (5.0, 6), (7.6, 0)], IDLE, .3))
     happy_pant(p, t, pant, squint=.22 + .22 * pant + .20 * hold(t, 2.1, 7.5, .3), blink=blinks(t, .8, 2.05, 4.62, 7.65, 11.5), ears=.35 * hold(t, 4.5, 5.1, .15))
@@ -405,7 +411,7 @@ CURL_DROP = 0.0
 # --- The Golden's own ways: everybody's friend.
 def golden_idle(t):
     """Pants happily most of the time, looks around for someone to love, tilts its head."""
-    p = Pose(); pant = hold(t, .8, 8.2, .45); side = steps(t, [(0.4, 1), (4.6, -.8), (9.4, .1)], IDLE, 1.1); breathe(p, t, 3.0)
+    p = Pose(); pant = 0; side = steps(t, [(0.4, 1), (4.6, -.8), (9.4, .1)], IDLE, 1.1); breathe(p, t, 3.0)
     p.move("Body", y=.012 * side, z=-.004); p.turn("Body", roll=-1.4 * side); p.turn("Hips", roll=2.0 * side, yaw=2.5 * wave(t, .75) * pant); p.turn("Chest", yaw=-1.0 * side)
     look = steps(t, [(0.6, 12), (3.0, -10), (5.4, 9), (8.4, 0)], IDLE, .28); p.turn("Neck", yaw=.4 * look, pitch=2 * pant); p.turn("Head", yaw=.6 * look, pitch=4 * pant)
     happy_pant(p, t, pant, tilt=16 * hold(t, 8.7, 11.2, .32), squint=.18 + .20 * pant, blink=blinks(t, .65, 3.05, 5.45, 8.45, 11.4), ears=.7 * hold(t, 8.5, 11.2, .2)); return p
@@ -425,10 +431,10 @@ SMILE = 14.0
 def smile(t):
     """The Golden's favorite: sits, faces you and smiles. Tilts its head, wags slowly, shuts its mouth for a
     moment when something catches its eye, then smiles again."""
-    p = sit_pose(1.0); shut = hold(t, 9.2, 10.9, .3); pant = 1 - shut; breathe(p, t, 1.75); beat = wave(t, SMILE / 40)
+    p = sit_pose(1.0); shut = hold(t, 9.2, 10.9, .3); pant = 0; breathe(p, t, 2.8); beat = wave(t, SMILE / 40)
     tilt = 15 * hold(t, 3.0, 5.6, .4) - 11 * hold(t, 11.4, 13.4, .4); p.turn("Tail", yaw=16 * wave(t, SMILE / 16) * (1 - .8 * shut)); p.turn("Hips", yaw=1.6 * wave(t, SMILE / 16, .1))
     p.turn("Neck", pitch=2 * pant); p.turn("Head", pitch=2 + 1.2 * beat * pant, yaw=9 * shut, roll=tilt); p.move("Head", z=.002 * beat * pant)
-    p.face(open_=.92 * pant, tongue=ease((pant - .2) / .8), squint=.55 * pant, pant=.8 * beat, ears=1.1 * shut - .2, blink=blinks(t, 1.6, 6.3, 9.0, 11.2)); return p
+    p.face(open_=.92 * pant, tongue=ease((pant - .2) / .8), squint=.34 * (1 - shut), pant=.8 * beat, ears=1.1 * shut - .2, blink=blinks(t, 1.6, 6.3, 9.0, 11.2)); return p
 
 # --- The Corgi's own ways: short legs, big opinion, fluffy bottom.
 WIGGLE = 5.0
@@ -487,7 +493,7 @@ def follow(poses, loop):
     return poses
 
 CLIPS = [("Idle", idle, IDLE, True), ("LookAround", look_around, LOOK, True), ("Sniff", sniff, SNIFF, True), ("Walk", walk, 4 * STEP, True), ("Trot", trot, 4 * STEP, True), ("Run", run, RUN, True),
-         ("SitDown", sit_down, SIT_IN, False), ("Sit", sit, SITTING, True), ("SitUp", sit_up, .6, False),
+         ("Pant", pant_loop, PANT, True), ("SitDown", sit_down, SIT_IN, False), ("Sit", sit, SITTING, True), ("SitUp", sit_up, .6, False),
          ("LieDown", lie_down, .9, False), ("SitToLie", sit_to_lie, .9, False), ("Lie", lie, LYING, True), ("LieUp", lie_up, .8, False),
          ("FallAsleep", fall_asleep, 2.0, False), ("Sleep", sleep, 8.0, True), ("WakeUp", wake_up, 1.0, False),
          ("Bark", bark, BARK, True), ("Alert", alert, ALERT, True), ("Happy", happy, HAPPY, True), ("Held", held, HELD, True), ("Falling", falling, 1.6, True), ("Land", land, LAND, False), ("Eat", eat, EATING, True), ("Bow", bow, BOW, True)]

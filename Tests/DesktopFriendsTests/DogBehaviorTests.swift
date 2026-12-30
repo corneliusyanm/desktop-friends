@@ -422,10 +422,48 @@ struct DogDayTests {
     }
 }
 
+struct PantRhythmTests {
+    /// Lengths of the stretches with the tongue out in one hour, and the share of time.
+    static func hour(share: Double, seed: UInt64) -> (stretches: [Double], share: Double) {
+        var pant = PantRhythm(seed: seed), stretches: [Double] = [], length = 0.0, out = 0.0
+        for _ in 0..<108_000 {
+            pant.update(dt: 1.0 / 30, share: share, effort: 0)
+            if pant.tongue > 0.4 { length += 1.0 / 30; out += 1.0 / 30 } else if length > 0 { stretches.append(length); length = 0 }
+        }
+        return (stretches, out / 3600)
+    }
+
+    @Test func neverTheSameTwice() {
+        for (share, seed) in [(0.6, UInt64(1)), (0.2, 2), (0.12, 3), (0.04, 4)] {
+            let h = Self.hour(share: share, seed: seed), n = Double(h.stretches.count)
+            let mean = h.stretches.reduce(0, +) / n
+            let spread = (h.stretches.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / n).squareRoot() / mean
+            print("PANT share \(share): out \(String(format: "%.0f", h.share * 100))%, \(h.stretches.count) times, mean \(String(format: "%.1f", mean)) s, spread \(String(format: "%.2f", spread)), first \(h.stretches.prefix(12).map { String(format: "%.1f", $0) })")
+            #expect(spread > 0.5)
+            #expect(h.share < share * 1.3 + 0.02)
+        }
+    }
+
+    @Test func shutWhileWalkingAndMoreAfterARun() {
+        var pant = PantRhythm(seed: 8)
+        for _ in 0..<300 { pant.update(dt: 1.0 / 30, share: 0, effort: 1) }
+        #expect(pant.jaw == 0 && pant.tongue == 0)
+        #expect(pant.warmth > 0.9)
+        var after = 0, later = 0
+        for i in 0..<18_000 {
+            pant.update(dt: 1.0 / 30, share: 0.1, effort: 0)
+            if pant.tongue > 0.4 { if i < 1800 { after += 1 } else if i > 9000 { later += 1 } }
+        }
+        #expect(after > 600)                  // most of the first minute
+        #expect(later < after * 3)            // then it has cooled down (five minutes)
+        #expect(pant.warmth < 0.01)
+    }
+}
+
 struct DogsEnergySettingTests {
-    @Test func oldAndOddSettingsFilesStayActive() throws {
-        #expect(try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8)).dogsEnergy == .active)
-        #expect(try JSONDecoder().decode(AppSettings.self, from: Data(#"{"dogsEnergy": "chill"}"#.utf8)).dogsEnergy == .chill)
+    @Test func chillUnlessTheOwnerPicksActive() throws {
+        #expect(try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8)).dogsEnergy == .chill)
+        #expect(try JSONDecoder().decode(AppSettings.self, from: Data(#"{"dogsEnergy": "active"}"#.utf8)).dogsEnergy == .active)
         #expect(try JSONDecoder().decode(AppSettings.self, from: Data(#"{"dogsEnergy": "??", "dogSize": 0.8}"#.utf8)).dogSize == 0.8)
     }
 }
