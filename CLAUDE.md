@@ -164,10 +164,12 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   from where the paws should be, so paws do not slide. `follow` adds ears, belly and tongue that
   lag and bounce (small springs). Resting poses are lowered until the body touches the floor.
 - Tongue: clips keep the mouth shut (except running, happy, bow, held, giving a paw). `PantRhythm` decides when a dog
-  pants: random stretches and pauses, quick licks, more after a run (`warmth`), never while walking. The share is
-  `personality.panting` or a quirk's `pant`. `PosePlayer` lays the mouth joints (`bones.mouth`) of the `Pant` clip over
-  the current clip. The tongue is either in or out: half way it sticks through the lip. The owner found the earlier
-  fixed loop too much and "algorithmic".
+  pants and how the mouth moves; `PosePlayer.addPanting` lays it over the current clip (joints in `bones.mouth`, open
+  pose from the `Pant` clip). When: random stretches in `personality.pantSeconds` (Golden varies most, then Corgi, then
+  Shiba, owner's order), share from `panting` or a quirk's `pant`, more after a run (`warmth`), never while walking.
+  How: breaths in groups of similar ones that glide in speed and depth, tip trails the jaw, the tongue hangs from
+  gravity (`Pet.headRoll`), lolls to a side, belly and head breathe along, short freezes, nose licks. 24 fps while the mouth
+  is open. The tongue is either in or out: half way it sticks through the lip. Two earlier fixed loops felt "algorithmic".
 - Second one: a slim black and tan Shiba (`Resources/Pets/shiba`, in the app since 2026-12-29).
   Same bones and movements; `breeds.py` sets its step length and sitting angle, and `TALL` (how
   much longer its legs are than the Corgi's) moves paws and nose where needed. 
@@ -196,6 +198,7 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
 - Owner's notes on these two: thighs come down lower; Shiba look is approved; Golden needs a little hair and
   color gradient (not smooth, not hairy), a smile like the photos (lips in two curves, corners up, narrow
   jaw, big tongue), and full, almost straight back legs. Its tail hangs (`SIT_TAIL`, `LIE_TAIL`, `HAPPY_TAIL` lift it).
+- Corgi shape notes from the owner: face a soft wedge (not a circle, not a fox), full round glutes with a crease, orange coat.
 - The Corgi got the same finish on 2026-12-30 (hair, eyes, nose, lips, finer mesh), still built by `shape.py` and `breeds.py`.
 - Details: finer grid (`GRID`) worked out only near the surface, 52,000 triangles. The head is tilted, so eyes
   and lids go through `level`. Shut lids grow a little to cover the rim of the eye and are painted like the fur
@@ -217,7 +220,7 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   are added.
 - Live check with the rebuilt Shiba and Golden plus the Corgi, laptop and 5120 px monitor: 211 to 212 MB, 1.8% CPU
   idle, 2.8% walking. The dogs before them measured 206 to 211 MB in the same setup, so most of it is the big
-  screen. Over the 200 MB budget; the owner accepted it (item 39). With the calmer behavior and the finer Corgi: 217 MB, 2.0% CPU.
+  screen. Over the 200 MB budget; the owner accepted it (item 39). With the calmer behavior, finer Corgi and smooth panting: 217 MB, 2.2 to 2.8% CPU.
   Model files are memory mapped: vertices, triangles and frames are read from the file, not copied.
 - `personality.bounce` must stay 0 for our own dogs: it lifts the whole dog, paws included.
 - To measure without touching the owner's settings or stats, run the optimized binary with

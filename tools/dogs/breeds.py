@@ -14,11 +14,11 @@ CORGI = dict(
     STYLE="corgi",    # whose way of moving (see motion.py)
     HEAD=1.36,        # head size
     JOWLS=1.06,       # cheek width
-    MUZZLE=0.12,      # muzzle length
+    MUZZLE=0.165,      # muzzle length
     EARS=0.78, EAR_WIDE=1.0, EAR_POINT=2.6, EAR_AT=(-0.045, 0.122, 0.066), EAR_OUT=20,
     EYES=1.03, NOSE_SIZE=1.12, HEAD_X=0.470, HEAD_Z=0.845,
     EYE_TILT=-.01, EYE_GLOSS=.55, GLINTS=(((-.0080, .0085), .0050),), LASH="4A2E20", SQUINT=52,
-    COAT="CC7D42", LIGHT="F1C08F", DEEP_COAT="AC6030", WHITE="FDF4E7", PAINT="corgi", TAIL="nub",
+    COAT="D27832", LIGHT="F2BB82", DEEP_COAT="B15C24", WHITE="FDF4E7", PAINT="corgi", TAIL="nub",
     HAIR=.145,         # how strongly the shader draws combed hair
     STEP=0.6, STRIDE=0.190,   # seconds and length of one walking step
     RUN_STRIDE=0.300, SIT_PITCH=19.0, TRIS=47000, GRID=.0030, SOFT=12,

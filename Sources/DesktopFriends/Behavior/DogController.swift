@@ -25,7 +25,8 @@ final class DogController {
     init(pet: Pet, x: Float, seed: UInt64, liveliness: Liveliness = .active) {
         self.pet = pet
         player = PosePlayer(pet: pet)
-        pant = PantRhythm(seed: seed)
+        let stretch = pet.definition.personality.pantSeconds
+        pant = PantRhythm(seed: seed, seconds: (stretch.first ?? 1)...(stretch.last ?? 20))
         behavior = DogBehavior(
             personality: pet.definition.personality,
             speeds: .init(walk: pet.groundSpeed(for: "walk"), run: pet.groundSpeed(for: "run"),
@@ -44,7 +45,9 @@ final class DogController {
     /// Frames per second this dog needs right now (more while poses are still blending).
     var framesPerSecond: Int {
         let wanted = behavior.look.framesPerSecond
-        return player.isSettling ? max(wanted, 30) : wanted
+        // Breathing with an open mouth is too quick for the resting frame rates.
+        if player.isSettling { return max(wanted, 30) }
+        return player.mouth.jaw > 0 ? max(wanted, 24) : wanted
     }
 
     func handle(_ event: DogEvent, context: DogContext) {
@@ -106,8 +109,8 @@ final class DogController {
         }
 
         player.pace = Double(look.pace)
-        pant.update(dt: dt, share: behavior.pantShare, effort: behavior.effort)
-        player.pant = (Float(pant.jaw), Float(pant.tongue), pant.phase)
+        pant.update(dt: dt, share: behavior.pantShare, effort: behavior.effort, headRoll: pet.headRoll)
+        player.mouth = pant.pose
         player.sway += ((behavior.state == .dragged ? 1 : 0) - player.sway) * min(1, Float(dt) * 4)
         // Two quick head tosses per bark.
         let t = Float(behavior.timeInState)

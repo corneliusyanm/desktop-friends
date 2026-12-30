@@ -148,7 +148,11 @@
     "curiosity": 0.15,
     "affection": 0.4,
     "drama": 1.0,
-    "panting": 0.12
+    "panting": 0.12,
+    "pantSeconds": [
+      1,
+      18
+    ]
   },
   "sounds": {
     "bark": "bark-corgi.wav"

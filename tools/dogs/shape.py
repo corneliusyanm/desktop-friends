@@ -113,8 +113,9 @@ def trunk(p):
     d = su(d, ell(p, (0.30, 0, 0.465 + Z), (0.165, 0.185 * G, 0.205 * DEEP), ry=-18), 0.10)          # chest
     if B["BELLY"]: d = su(d, ell(p, (-0.07, 0, 0.400 + Z), (0.29, 0.205 * G, 0.205 * DEEP)), 0.09)                  # belly
     d = su(d, ell(p, (-0.40 - BL, 0, 0.465 + Z), (0.185, 0.195 * G, 0.215 * DEEP)), 0.08)            # round bum
+    if B["TAIL"] == "nub": d = su(d, ell(m, (-0.440 - BL, 0.100 * G, 0.478 + Z), (0.168, 0.116 * G, 0.166), ry=14), 0.030)   # two round glutes with a soft crease
     d = su(d, thigh(m), 0.07)
-    if B["TAIL"] == "nub": d = su(d, ell(m, (-0.505, 0.066, 0.42 + Z), (0.090, 0.080, 0.130), ry=-8), 0.05)   # fluffy pants
+    if B["TAIL"] == "nub": d = su(d, ell(m, (-0.522, 0.090, 0.42 + Z), (0.099, 0.092, 0.138), ry=-8), 0.036)   # fluffy pants
     else: d = su(d, ell(m, (-0.440, 0.070, 0.40 + Z), (0.100, 0.075, 0.160), ry=-6), 0.10)
     d = su(d, shoulder(m), 0.06)
     for a, b, r in (((0.40, 0.045, 0.42), (0.455, 0.040, 0.335), .050), ((0.36, 0.115, 0.44), (0.390, 0.135, 0.350), .045),
@@ -124,7 +125,7 @@ def trunk(p):
         d = su(d, cap(m, (a[0], a[1], a[2] + Z), (b[0], b[1], b[2] + Z), r * 1.08, .020), 0.050)
     return d
 
-def thigh(m): return ell(m, (-0.37, 0.105 * GIRTH, 0.405 + DROP), (0.150, 0.098, 0.175), ry=12)
+def thigh(m): return ell(m, (-0.37, 0.105 * GIRTH, 0.405 + DROP), (0.158, 0.108, 0.186), ry=12)
 def shoulder(m): return ell(m, (0.205, 0.118 * GIRTH, 0.42 + DROP), (0.105, 0.078, 0.150))
 
 def neck(p):
@@ -248,10 +249,10 @@ def nose(h, grow=1.0):
 
 def head(p, cut_mouth=True, cut_eyes=True):
     m = mir(p)
-    d = ell(p, (-0.015, 0, -0.002), (0.160, 0.172, 0.112))                             # flat wide skull
+    d = ell(p, (-0.015, 0, 0.010), (0.158, 0.170, 0.100))                              # flat skull, the widest part of the face
     d = su(d, ell(m, (0.045, 0.050, 0.030), (0.090, 0.066, 0.062)), 0.05)              # forehead
-    d = su(d, ell(m, (-0.005, 0.098, -0.062), (0.112, 0.076, 0.074)), 0.07)            # jowls
-    d = su(d, ell(m, (0.098, 0.074, -0.034), (0.048, 0.036, 0.030)), 0.035)            # smiling cheeks
+    d = su(d, ell(m, (-0.005, 0.082, -0.052), (0.110, 0.068, 0.066)), 0.07)            # cheeks, narrower than the skull: a soft wedge
+    d = su(d, ell(m, (0.098, 0.070, -0.034), (0.048, 0.034, 0.030)), 0.035)            # smiling cheeks
     d = su(d, cap(p, (0.095, 0, -0.042), (MUZZLE_TIP, 0, -0.050), 0.078, 0.053, flat=0.90), 0.065)
     d = su(d, ell(m, (0.135 + 0.105 * MUZZLE, 0.034, -0.066), (0.050, 0.042, 0.034)), 0.03)
     e, s = ear(ear_space(m))
@@ -259,7 +260,7 @@ def head(p, cut_mouth=True, cut_eyes=True):
     d = su(d, ln(m - A(*EYE_AT)) - 0.0362 * EYES, 0.020)                               # eyelids
     if cut_eyes: o, a = eye_opening(m); d = ss(d, np.maximum(o, -a), 0.002)
     d = su(d, cap(p, (0.030, 0, -0.108), (MUZZLE_TIP - 0.016, 0, -0.096), 0.062, 0.036, flat=0.68), 0.045)   # lower jaw, reaches under the nose
-    d = su(d, ell(p, (0.010, 0, -0.105), (0.120, 0.120, 0.058)), 0.080)                 # full throat, no folds
+    d = su(d, ell(p, (0.010, 0, -0.103), (0.116, 0.096, 0.052)), 0.080)                 # full throat, no folds
     d = su(d, nose(p), .006)
     if not cut_mouth: return d
     g, xr, _ = mouth(p)
@@ -310,13 +311,14 @@ def paint(P, eyes=True):
     mask = lambda d, s=.020: 1 - sm(-s, s, d + rough)
     mix = lambda c, to, w: c * (1 - w[:, None]) + to * w[:, None]
     in_head = 1 - sm(-.03, .03, head(h) * HEAD - body(P))
+    crease = .20 * np.exp(-(P[:, 1] / .014)**2) * sm(.50, .56, -x) * sm(.25, .33, z) * (1 - sm(.44, .52, z))      # a soft shadow between the glutes
     # body
     b = mix(np.tile(light, (len(P), 1)), coat, sm(.36 + Z, .66 + Z, z + .022 * st)); b = mix(b, deep, .42 * sm(.58 + Z, .74 + Z, z + .025 * st))
     b = mix(b, deep, .07 * np.maximum(st, 0)); b = mix(b, white, .06 * np.maximum(-st, 0))
     collar = ss(0.315 - (x + 0.42 * (z - Z - 0.50)), -((z - Z - 0.615) - 1.25 * (x - 0.30)), 0.10)
     parts = [ell(P, (0.43, 0, 0.50 + Z), (0.19, 0.175, 0.34), ry=-20), z - (0.215 + Z * .7) - .10 * np.maximum(.10 - m[:, 1], 0), ell(P, (-0.05, 0, 0.27 + Z), (0.62, 0.125, 0.09)), collar,
-             ell(m, (-0.60 - BL, 0.045, 0.39 + Z), (0.10, 0.100, 0.165))]
-    d = np.minimum.reduce(parts); b = mix(b, light, .55 * mask(d - .022, .030)); b = mix(b, white, mask(d)); b = mix(b, light, .13 * np.maximum(fine, 0) * mask(d))
+             ell(m, (-0.605 - BL, 0.052, 0.39 + Z), (0.105, 0.104, 0.168))]
+    d = np.minimum.reduce(parts); b = mix(b, light, .55 * mask(d - .022, .030)); b = mix(b, white, mask(d)); b = mix(b, light, .13 * np.maximum(fine, 0) * mask(d)); b = b * (1 - crease)[:, None]
     # head
     hr = streaks(h, 8, (-.80, -.60), 60, 8); rough = noise(P, 26, 5) * .004 + .003 * hr
     c = mix(np.tile(coat, (len(P), 1)), light, .85 * sm(.00, -.12, h[:, 2])); c = mix(c, deep, .22 * sm(.03, .11, h[:, 2]) + .10 * np.maximum(hr, 0)); c = mix(c, light, .08 * np.maximum(-hr, 0))

@@ -423,36 +423,69 @@ struct DogDayTests {
 }
 
 struct PantRhythmTests {
-    /// Lengths of the stretches with the tongue out in one hour, and the share of time.
-    static func hour(share: Double, seed: UInt64) -> (stretches: [Double], share: Double) {
-        var pant = PantRhythm(seed: seed), stretches: [Double] = [], length = 0.0, out = 0.0
-        for _ in 0..<108_000 {
+    /// Lengths of the stretches with the tongue out in some hours, and the share of time.
+    static func hours(_ hours: Double, share: Double, seconds: ClosedRange<Double>, seed: UInt64) -> (stretches: [Double], share: Double) {
+        var pant = PantRhythm(seed: seed, seconds: seconds), stretches: [Double] = [], length = 0.0, out = 0.0
+        for _ in 0..<Int(hours * 108_000) {
             pant.update(dt: 1.0 / 30, share: share, effort: 0)
-            if pant.tongue > 0.4 { length += 1.0 / 30; out += 1.0 / 30 } else if length > 0 { stretches.append(length); length = 0 }
+            if pant.pose.tip > 0.5 { length += 1.0 / 30; out += 1.0 / 30 } else if length > 0 { stretches.append(length); length = 0 }
         }
-        return (stretches, out / 3600)
+        return (stretches, out / 3600 / hours)
     }
 
-    @Test func neverTheSameTwice() {
-        for (share, seed) in [(0.6, UInt64(1)), (0.2, 2), (0.12, 3), (0.04, 4)] {
-            let h = Self.hour(share: share, seed: seed), n = Double(h.stretches.count)
-            let mean = h.stretches.reduce(0, +) / n
-            let spread = (h.stretches.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / n).squareRoot() / mean
-            print("PANT share \(share): out \(String(format: "%.0f", h.share * 100))%, \(h.stretches.count) times, mean \(String(format: "%.1f", mean)) s, spread \(String(format: "%.2f", spread)), first \(h.stretches.prefix(12).map { String(format: "%.1f", $0) })")
-            #expect(spread > 0.5)
-            #expect(h.share < share * 1.3 + 0.02)
+    static func spread(_ values: [Double]) -> Double {
+        let mean = values.reduce(0, +) / Double(values.count)
+        return (values.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(values.count)).squareRoot()
+    }
+
+    /// The owner's order: the Golden's stretches differ most, then the Corgi's, then the Shiba's.
+    @Test func goldenVariesMostThenCorgiThenShiba() throws {
+        var spreads: [Double] = []
+        for (id, seed) in [("golden", UInt64(1)), ("corgi", 2), ("shiba", 3)] {
+            let pet = try PetDefinition.load(from: PetDefinitionTests.resources.appending(path: "Pets/\(id)/pet.json"))
+            let p = pet.personality, h = Self.hours(6, share: p.panting, seconds: p.pantSeconds[0]...p.pantSeconds[1], seed: seed)
+            let real = h.stretches.filter { $0 > 0.6 }.sorted()  // leaves out licks
+            spreads.append(Self.spread(real))
+            print("PANT \(id): out \(String(format: "%.1f", h.share * 100))%, \(real.count) stretches in 6 h, shortest \(String(format: "%.1f", real[0])), middle \(String(format: "%.1f", real[real.count / 2])), longest \(String(format: "%.1f", real.last!)), spread \(String(format: "%.1f", spreads.last!)) s")
+            #expect(h.share < p.panting * 1.35 + 0.02)
         }
+        #expect(spreads[0] > spreads[1] * 1.4 && spreads[1] > spreads[2] * 1.4)
+    }
+
+    @Test func noTwoBreathsAreTheSame() {
+        var pant = PantRhythm(seed: 4, seconds: 20...40), last: Float = 0, rising = false, peaks: [(time: Double, size: Float)] = []
+        for i in 0..<36_000 {
+            pant.update(dt: 1.0 / 60, share: 0.9, effort: 0)
+            guard pant.pose.jaw > 0.6 else { last = pant.pose.breath; continue }
+            if rising, pant.pose.breath < last { peaks.append((Double(i) / 60, last)) }
+            rising = pant.pose.breath > last
+            last = pant.pose.breath
+        }
+        let gaps = zip(peaks.dropFirst(), peaks).map { $0.time - $1.time }.filter { $0 < 1.5 }
+        #expect(peaks.count > 300)
+        #expect(Self.spread(gaps) > 0.05)
+        #expect(Self.spread(peaks.map { Double($0.size) }) > 0.1)
+    }
+
+    @Test func theTongueHangsDownWhenTheHeadTilts() {
+        var a = PantRhythm(seed: 6, seconds: 60...90), b = a, difference = 0.0, n = 0.0
+        for i in 0..<9000 {
+            a.update(dt: 1.0 / 60, share: 0.95, effort: 0)
+            b.update(dt: 1.0 / 60, share: 0.95, effort: 0, headRoll: 0.3)
+            if i > 300 { difference += Double(a.pose.side - b.pose.side); n += 1 }
+        }
+        #expect(difference / n > 0.15)
     }
 
     @Test func shutWhileWalkingAndMoreAfterARun() {
         var pant = PantRhythm(seed: 8)
         for _ in 0..<300 { pant.update(dt: 1.0 / 30, share: 0, effort: 1) }
-        #expect(pant.jaw == 0 && pant.tongue == 0)
+        #expect(pant.pose.jaw == 0 && pant.pose.tongue == 0)
         #expect(pant.warmth > 0.9)
         var after = 0, later = 0
         for i in 0..<18_000 {
             pant.update(dt: 1.0 / 30, share: 0.1, effort: 0)
-            if pant.tongue > 0.4 { if i < 1800 { after += 1 } else if i > 9000 { later += 1 } }
+            if pant.pose.tip > 0.5 { if i < 1800 { after += 1 } else if i > 9000 { later += 1 } }
         }
         #expect(after > 600)                  // most of the first minute
         #expect(later < after * 3)            // then it has cooled down (five minutes)

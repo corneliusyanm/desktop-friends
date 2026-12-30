@@ -151,7 +151,11 @@
     "curiosity": 0.4,
     "affection": 0.95,
     "drama": 1.0,
-    "panting": 0.2
+    "panting": 0.2,
+    "pantSeconds": [
+      1.5,
+      45
+    ]
   },
   "sounds": {
     "bark": "bark-golden.wav"

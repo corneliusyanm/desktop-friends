@@ -139,7 +139,11 @@
     "curiosity": 0,
     "affection": 0.05,
     "drama": 1.7,
-    "panting": 0.04
+    "panting": 0.04,
+    "pantSeconds": [
+      0.8,
+      6
+    ]
   },
   "sounds": {
     "bark": "bark-shiba.wav"

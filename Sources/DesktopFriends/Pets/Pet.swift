@@ -57,7 +57,10 @@ struct Rig {
     let tail: [Int]
     let ears: [Int]
     /// Joints panting moves, over any clip.
-    let mouth: [(joint: Int, tongue: Bool)]
+    let mouth: [(joint: Int, part: MouthPart)]
+    /// Moves only the skin of the belly (no joints hang from it).
+    let belly: Int?
+    enum MouthPart { case jaw, tongue, tip, lid }
     /// Always-on joint turns for the breed's shape.
     let shape: [Turn]
     /// Always-on joint size factors for the breed's shape.
@@ -191,8 +194,9 @@ final class Pet {
             tail: definition.bones.tail.compactMap(index.joint(named:)),
             ears: (definition.bones.ears ?? []).compactMap(index.joint(named:)),
             mouth: (definition.bones.mouth ?? []).compactMap { name in
-                index.joint(named: name).map { (joint: $0, tongue: name.hasPrefix("Tongue")) }
+                index.joint(named: name).map { ($0, name == "Jaw" ? .jaw : name == "Tongue1" ? .tongue : name == "Tongue2" ? .tip : .lid) }
             },
+            belly: index.joint(named: "Belly"),
             shape: (definition.shape ?? []).compactMap { turn in
                 guard let j = index.joint(named: turn.joint), turn.axis.count == 3 else { return nil }
                 return Rig.Turn(joint: j, axis: simd_normalize(SIMD3(turn.axis[0], turn.axis[1], turn.axis[2])),
@@ -316,6 +320,13 @@ final class Pet {
             g[j] = parent >= 0 ? g[parent] * pose[j].matrix : pose[j].matrix
         }
         return g
+    }
+
+    /// How far the head leaned to the pet's right in the last pose (radians).
+    var headRoll: Double {
+        guard let head = rig.head else { return 0 }
+        let up = globals[head].columns.1
+        return Double(atan2(up.z, up.y))
     }
 
     /// World position of the head joint (hearts start here).

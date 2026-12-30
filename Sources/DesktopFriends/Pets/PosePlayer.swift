@@ -50,8 +50,8 @@ final class PosePlayer {
     var earPerk: Float = 0
     private var motionTime: Float = 0
 
-    /// Panting laid over the clip: jaw and tongue 0...1, and the place in the beat 0 ..< 1.
-    var pant: (jaw: Float, tongue: Float, phase: Double) = (0, 0, 0)
+    /// The mouth laid over the clip (panting, licking).
+    var mouth = MouthPose()
 
     private(set) var currentState: String?
 
@@ -189,15 +189,39 @@ final class PosePlayer {
         pet.setPose(pose)
     }
 
-    /// The mouth of the "pant" clip over whatever plays, plus a tiny nod with each breath.
+    /// The open mouth of the "pant" clip over whatever plays, then this breath, the swing of the
+    /// tongue and a tiny nod on top.
     private func addPanting(to pose: inout [JointPose]) {
-        guard pant.jaw > 0 || pant.tongue > 0, let name = pet.definition.states["pant"]?.clip,
+        guard mouth.jaw > 0 || mouth.tongue > 0 || mouth.tip > 0, let name = pet.definition.states["pant"]?.clip,
               let clip = pet.asset.data.index.clip(named: name) else { return }
-        pet.track.sample(clip, at: pant.phase * clip.duration, loop: true, into: &basePose)
-        for (j, tongue) in pet.rig.mouth { pose[j] = JointPose.mix(pose[j], basePose[j], tongue ? pant.tongue : pant.jaw) }
+        pet.track.sample(clip, at: 0, loop: true, into: &basePose)
+        for (j, part) in pet.rig.mouth {
+            let w = part == .tongue ? mouth.tongue : part == .tip ? mouth.tip : min(mouth.jaw, 1)
+            pose[j] = JointPose.mix(pose[j], basePose[j], w)
+            switch part {
+            case .jaw:
+                pet.rotate(joint: j, in: &pose, by: -(0.085 * mouth.breath + max(0, mouth.jaw - 1) * 0.25), aroundPetAxis: [0, 0, 1])
+            case .tongue:
+                pet.rotate(joint: j, in: &pose, by: mouth.side * 0.30 * w, aroundPetAxis: [0, -1, 0])
+                pose[j].translation.y += 0.007 * w  // keeps clear of the lip while it moves
+            case .tip:
+                pet.rotate(joint: j, in: &pose, by: mouth.side * w, aroundPetAxis: [1, 0, 0])
+                pet.rotate(joint: j, in: &pose, by: (0.16 * mouth.wave - 0.13) * w + 1.5 * mouth.curl, aroundPetAxis: [0, 0, 1])
+                // Soft: flatter and wider as the breath goes over it, hardly longer.
+                pose[j].scale.x *= 0.80 - 0.10 * mouth.wave
+                pet.rotate(joint: j, in: &pose, by: mouth.side * 0.35 * w, aroundPetAxis: [0, 1, 0])  // one edge lifts
+                pose[j].scale.y *= 1 + 0.05 * mouth.wave
+                pose[j].scale.z *= 1.04 + 0.10 * mouth.wave
+            case .lid: break
+            }
+        }
         if let head = pet.rig.head {
-            let nod = (0.035 + 0.012 * sin(Float(pant.phase) * 2 * .pi)) * pant.jaw
-            pet.rotate(joint: head, in: &pose, by: nod, aroundPetAxis: [0, 0, 1])
+            pet.rotate(joint: head, in: &pose, by: (0.035 + 0.022 * mouth.body) * min(mouth.jaw, 1), aroundPetAxis: [0, 0, 1])
+            pose[head].translation.y += 0.006 * mouth.body
+        }
+        if let belly = pet.rig.belly {  // the flanks pump along
+            pose[belly].scale.z *= 1 + 0.045 * mouth.body
+            pose[belly].scale.y *= 1 + 0.03 * mouth.body
         }
     }
 
