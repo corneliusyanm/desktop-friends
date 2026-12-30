@@ -112,11 +112,11 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   next follows the shares in `habits` (weight = share / typical length). Inside a block `pickLook` changes the
   look (plain, or one of the pet's `quirks`). Walks come from the dog's own timer (`walkIn`), go toward
   something (cursor, friend, favorite spot, or further the same way), wait when another dog is walking (80%),
-  never turn back within 20 s, and start with a turn on the spot. Energy drains in about 20 minutes awake and
+  almost never turn back within 20 s (3% change their mind), and start with a turn on the spot. Energy drains in about 20 minutes awake and
   refills while sleeping; tired dogs and night mean more sleep. Events: cursor near (by curiosity, 0 = never),
   click, double click, petted, drag and drop, watcher alert. Each state sets its frame rate: 30 moving, 15 idle
   and sitting, 10 lying, 6 sleeping. `DF_FORCE_STATE` holds one state for measurements.
-- **Dogs' Energy** (owner's option): `settings.dogsEnergy`, active (default) or chill. Each pet.json has `habits` for both:
+- **Dogs' Energy** (owner's option): `settings.dogsEnergy`, active or chill (default, owner's choice). Each pet.json has `habits` for both:
   shares per posture, walks per 10 min, distance, legs, trot share, zoomies per hour, pace, calm (block length). The
   shares are weights, tuned until the simulated day came out right, so they are not the final percentages.
 - **Quirks** in pet.json: a look inside a posture with weight, seconds, `face` (0 side on, 0.6 usual, 2.75 facing you,
@@ -155,7 +155,7 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
 - `make corgi` (or `make dog-<name>`) builds one in two steps. `tools/dogs/breeds.py` has each
   breed's proportions and colors, `shape.py` has the body as math (signed
   distance functions), paint, bones and bone weights; `mesh.py` turns that into a light mesh
-  (29,000 triangles, about 10 s, cached in `build/<name>-mesh.npz`); `motion.py` poses the bones for every
+  (about 52,000 triangles, 10 to 15 s, cached in `build/<name>-mesh.npz`); `motion.py` poses the bones for every
   frame and writes the model files (1 s, so movement is quick to tune).
 - The mouth is sculpted closed and the jaw bone opens it. The other way around left a dark gap,
   a short chin and folds, which looked like an old person without teeth from the side.
@@ -163,8 +163,11 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   `motion.py` (`idle`, `walk`, `run`, `sit`, `lie`, `sleep`, `bark`, `happy`, ...); legs are solved
   from where the paws should be, so paws do not slide. `follow` adds ears, belly and tongue that
   lag and bounce (small springs). Resting poses are lowered until the body touches the floor.
-- Tongue: out about half of the time when standing, sitting or lying, always in while walking,
-  out while running and happy (owner's choice).
+- Tongue: clips keep the mouth shut (except running, happy, bow, held, giving a paw). `PantRhythm` decides when a dog
+  pants: random stretches and pauses, quick licks, more after a run (`warmth`), never while walking. The share is
+  `personality.panting` or a quirk's `pant`. `PosePlayer` lays the mouth joints (`bones.mouth`) of the `Pant` clip over
+  the current clip. The tongue is either in or out: half way it sticks through the lip. The owner found the earlier
+  fixed loop too much and "algorithmic".
 - Second one: a slim black and tan Shiba (`Resources/Pets/shiba`, in the app since 2026-12-29).
   Same bones and movements; `breeds.py` sets its step length and sitting angle, and `TALL` (how
   much longer its legs are than the Corgi's) moves paws and nose where needed. 
@@ -193,6 +196,7 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
 - Owner's notes on these two: thighs come down lower; Shiba look is approved; Golden needs a little hair and
   color gradient (not smooth, not hairy), a smile like the photos (lips in two curves, corners up, narrow
   jaw, big tongue), and full, almost straight back legs. Its tail hangs (`SIT_TAIL`, `LIE_TAIL`, `HAPPY_TAIL` lift it).
+- The Corgi got the same finish on 2026-12-30 (hair, eyes, nose, lips, finer mesh), still built by `shape.py` and `breeds.py`.
 - Details: finer grid (`GRID`) worked out only near the surface, 52,000 triangles. The head is tilted, so eyes
   and lids go through `level`. Shut lids grow a little to cover the rim of the eye and are painted like the fur
   where they rest. Fur shines less than smooth skin (`dull` in the shader). `streaks` paints soft tone changes
@@ -213,7 +217,7 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   are added.
 - Live check with the rebuilt Shiba and Golden plus the Corgi, laptop and 5120 px monitor: 211 to 212 MB, 1.8% CPU
   idle, 2.8% walking. The dogs before them measured 206 to 211 MB in the same setup, so most of it is the big
-  screen. Over the 200 MB budget; the owner accepted it (item 39). With the calmer behavior: 1.5% CPU on average.
+  screen. Over the 200 MB budget; the owner accepted it (item 39). With the calmer behavior and the finer Corgi: 217 MB, 2.0% CPU.
   Model files are memory mapped: vertices, triangles and frames are read from the file, not copied.
 - `personality.bounce` must stay 0 for our own dogs: it lifts the whole dog, paws included.
 - To measure without touching the owner's settings or stats, run the optimized binary with

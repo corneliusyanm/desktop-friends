@@ -63,11 +63,11 @@ class Pose:
         for s, k in SIDES:
             axis = getattr(S, "level", np.array)(S.GAZE_SIDE * (1, k, 1) * k)
             # Where each lid's edge sits, in degrees above the middle of the eye.
-            arch = 17 if hasattr(S, "level") else 0          # happy eyes of the newer dogs arch higher
+            arch = 17                                         # happy eyes arch up
             top_edge = 50 - 62 * blink - (45 - arch) * joy; low_edge = max(-50 + S.B.get("SQUINT", 100) * squint * (1 - joy), -50 + 45 * blink, -50 + (69 + arch) * joy)
             low_edge = min(low_edge, top_edge + 9); top, low = top_edge + 50, 50 - low_edge
             self.rot[N[f"LidTop.{s}"]] = R(axis, -top); self.rot[N[f"LidLow.{s}"]] = R(axis, low)
-            if arch: v = 1 + .14 * min(max(blink, joy), 1); self.scale(f"LidTop.{s}", v, v, v); self.scale(f"LidLow.{s}", v, v, v)      # closed lids cover the rim of the eye
+            if hasattr(S, "level"): v = 1 + .14 * min(max(blink, joy), 1); self.scale(f"LidTop.{s}", v, v, v); self.scale(f"LidLow.{s}", v, v, v)      # closed lids cover the rim of the eye
             self.turn(f"Ear.{s}", pitch=-ears * 12, roll=-k * ears * 5)
         self.turn("Head", roll=tilt)
 
