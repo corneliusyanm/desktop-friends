@@ -226,10 +226,18 @@ def sit_pose(k, dip=0.0):
 
 def lie_pose(k, sploot=0.0):
     """Belly on the floor, front paws ahead. `sploot`: back legs stretched out behind, corgi style."""
-    p = drop_to(k, -2.5 if NEW else 1.5, DROP["lie"] if sploot < .5 else DROP["sleep"], .0, hips=3, chest=2, neck=2, head=-2); up = math.sin(math.pi * min(max(k, 0), 1))
+    p = drop_to(k, -4.0 if "LIE" in S.B else 1.5, DROP["lie"] if sploot < .5 else DROP["sleep"], .0, hips=3, chest=2, neck=2, head=-2); up = math.sin(math.pi * min(max(k, 0), 1))
     p.flat = k * (1 - sploot); p.elbows_up = .35 * k if S.TALL > 0 else 0                # long legs: elbows out, not through the floor
     for s, y in SIDES:
         p.put_paw(f"FrontPaw.{s}", x=(.150 + (1.6 if NEW else 1.1) * S.TALL) * k, y=-y * .010 * k, z=.015 * up); p.put_paw(f"BackPaw.{s}", x=(.13 + .9 * S.TALL - (.30 + 1.6 * S.TALL) * sploot) * k, y=y * (.045 + .25 * S.TALL + .02 * sploot) * k, z=.015 * up + .010 * sploot, pitch=-150 * sploot * k)
+    if "LIE" in S.B and sploot < 1:
+        # Like a real dog: elbows on the floor under the shoulders with the forearms flat ahead; the back legs fold like a
+        # Z, a full thigh over a tucked lower leg, the foot flat on the floor.
+        q = S.B["LIE"]; k_ = k * (1 - sploot); p.elbows_up = 0
+        for s, y in SIDES:
+            p.put_paw(f"FrontPaw.{s}", x=q["front"] * k, y=y * q["front_out"] * k, z=.030 * up - .006 * k); p.put_paw(f"BackPaw.{s}", x=q["back"] * k_, y=y * q["back_out"] * k_, z=.015 * up - .006 * k_)
+            for f in ("Front", "Back"): p.scale(f"{f}Paw.{s}", y=1 + .04 * k, z=1 - .13 * k)                       # relaxed paws are flatter
+            a, b, c = q["thigh"]; p.scale(f"BackUpper.{s}", x=1 + a * k_, y=1 + b * k_, z=1 + c * k_); p.scale(f"BackLower.{s}", x=1 - q["shin"] * k_, y=1 - q["shin"] * k_)
     p.scale("Belly", y=1 + .07 * k, z=1 - .06 * k); p.scale("Body", y=1 + .03 * k); p.turn("Tail", pitch=S.B.get("LIE_TAIL", -8) * k); return p
 
 def sleep_pose(k):

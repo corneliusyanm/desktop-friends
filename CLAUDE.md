@@ -223,6 +223,9 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   soft spring, lets gravity pull when the head tilts, and stops them at the head. The owner's favorite expression is one photo
   of a Golden: head tilted, nose up a little, small relaxed eyes, big smile, warm honey fur. `pantNod` tips the nose up only
   while the mouth is open (with the mouth shut it looks like a frown).
+- Lying (Shiba and Golden, `LIE` in their settings, used by `lie_pose`): elbows on the floor under the shoulders, forearms flat ahead,
+  back legs folded in a Z with a full thigh, foot flat. Before, the back paws were too far ahead (thigh like a tube) and the
+  elbows floated. `Pet.look` tips the head up at most 0.28 rad: further up, a shut mouth looks like a frown.
 - Face bones: `Jaw`, `Tongue1/2`, `LidTop`, `LidLow` per eye (blink closes the top lid, a happy
   squint raises the low one, `joy` closes the eyes in an upward curve), `Ear.L/R`. Color is painted per vertex, alpha is gloss (eyes, nose).
 - Model format is now DFM2: 56 bytes per vertex, the last 4 are painted color and gloss.

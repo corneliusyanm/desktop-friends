@@ -306,7 +306,7 @@ final class Pet {
         let head4 = modelMatrix * SIMD4(g[head].position, 1)
         let toTarget = simd_quatf(angle: -yaw, axis: [0, 1, 0]).act(target - SIMD3(head4.x, head4.y, head4.z))
         let turn = min(max(atan2(-toTarget.z, toTarget.x), -1.2), 1.2)
-        let pitch = min(max(atan2(toTarget.y, simd_length(SIMD2(toTarget.x, toTarget.z))), -0.45), 0.55)
+        let pitch = min(max(atan2(toTarget.y, simd_length(SIMD2(toTarget.x, toTarget.z))), -0.45), 0.28)  // further up, a shut mouth looks like a frown
         let chain = rig.neck + [head]
         let share = weight / Float(chain.count)
         let lateral = simd_quatf(angle: turn * weight, axis: [0, 1, 0]).act(SIMD3<Float>(0, 0, 1))

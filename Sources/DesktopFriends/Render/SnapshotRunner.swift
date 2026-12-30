@@ -171,6 +171,9 @@ enum SnapshotRunner {
         var pant = PantRhythm(seed: DebugOptions.env["DF_SCENE_SEED"].flatMap(UInt64.init) ?? 3, seconds: range[0]...range[1])
         pet.position.x = Float(DebugOptions.env["DF_MOVIE_X"] ?? "") ?? 0
         pet.yaw = segments.first?.yaw ?? 0
+        // `DF_MOVIE_LOOK=0.5,1.5,1`: looks at that point (meters), like at a cursor.
+        let look = (DebugOptions.env["DF_MOVIE_LOOK"] ?? "").split(separator: ",").compactMap { Float($0) }
+        if look.count == 3 { player.lookTarget = SIMD3(look[0], look[1], look[2]) }
         var frame = 0
         for segment in segments {
             if !player.play(state: segment.state, fade: frame == 0 ? 0 : 0.3) { print("no state \(segment.state)") }
