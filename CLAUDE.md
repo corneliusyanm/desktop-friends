@@ -1,7 +1,7 @@
 # Desktop Friends
 
 macOS menu bar app: animated 3D dogs walk along the bottom of the screen, react to petting,
-and call out distracting sites. Personal hobby project that runs on a work laptop.
+and call out distracting sites. Personal hobby project.
 
 ## Hard rules
 

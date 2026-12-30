@@ -1,11 +1,11 @@
 # Assets
 
-Only CC0 or CC BY assets. Every asset in the app is listed here and credited in the About window.
+Only CC0 or CC BY assets. Every outside asset is listed here; those in the app are credited in the About window.
 
 | Asset | Author | License | Source | Used for | Changes |
 |---|---|---|---|---|---|
-| Shiba Inu, from "Ultimate Animated Animal Pack" (July 2021) | Quaternius | CC0 1.0 | Pack page: https://quaternius.com/packs/ultimateanimatedanimals.html. File: https://poly.pizza/m/y4wdQpg767 | Base model and clips for every dog | Smoothed and subdivided once, converted to the app's model format with all clips on one timeline; recolored per breed at runtime |
-| Husky, same pack | Quaternius | CC0 1.0 | https://poly.pizza/m/wcWiuEqwzq | Not used yet (possible base for the golden) | None |
+| Shiba Inu, from "Ultimate Animated Animal Pack" (July 2021) | Quaternius | CC0 1.0 | Pack page: https://quaternius.com/packs/ultimateanimatedanimals.html. File: https://poly.pizza/m/y4wdQpg767 | Tests only. It was the first base model; the app no longer includes it | Smoothed and subdivided once, converted to the app's model format with all clips on one timeline; recolored per breed at runtime |
+| Husky, same pack | Quaternius | CC0 1.0 | https://poly.pizza/m/wcWiuEqwzq | Not used | None |
 | Tiny Dog Bark | qubodup | CC0 1.0 | https://freesound.org/people/qubodup/sounds/813120/ | Shiba bark (`Resources/Sounds/bark-shiba.wav`) | Freesound HQ preview MP3, trimmed, loudness matched (`tools/normalize_sound.py`, -16 dBFS) |
 | WoofSmall.wav | Wdomino | CC0 1.0 | https://freesound.org/people/Wdomino/sounds/517133/ | Golden bark (`bark-golden.wav`) | Same |
 | little dog small yip | renprowler | CC0 1.0 | https://freesound.org/people/renprowler/sounds/865966/ | Corgi bark (`bark-corgi.wav`) | Same (turned down 11 dB to match the others) |
@@ -31,8 +31,8 @@ downloaded 2026-11-29. Each page shows "Creative Commons 0".
 
 ## Credits text (About window)
 
-"Dog model and animations by Quaternius (quaternius.com), CC0. Bark sounds by qubodup,
-Wdomino and renprowler (freesound.org), CC0."
+"All three dogs were made for this app. Bark sounds by qubodup, Wdomino and renprowler
+(freesound.org), CC0."
 
 ## Made for this project
 
