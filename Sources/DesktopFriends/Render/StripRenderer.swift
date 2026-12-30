@@ -214,6 +214,41 @@ final class StripRenderer {
         return false
     }
 
+    /// Lowest point of the pet in strip points, as posed now.
+    func lowestPoint(of pet: Pet) -> Float {
+        let model = pet.modelMatrix
+        var lowest = Float.greatestFiniteMagnitude
+        for part in pet.asset.data.hitCapsules {
+            let toWorld = model * pet.globals[part.joint]
+            for corner in part.corners {
+                let w = toWorld * SIMD4(corner, 1)
+                lowest = min(lowest, Float(viewPoint(forWorld: SIMD3(w.x, w.y, w.z)).y))
+            }
+        }
+        return lowest
+    }
+
+    /// Keeps the whole dog on the strip. We look down a little, so whatever points toward you is
+    /// drawn lower: legs stretched out at you would be cut off at the bottom edge. Such a dog lies
+    /// a bit further back instead, which moves it up on the screen. Call it once per frame.
+    func keepInView(_ pet: Pet, dt: Double) {
+        let pointsPerDepth = pointsPerMeter * sin(pitch)
+        let missing = Self.bottomGap - (lowestPoint(of: pet) + pet.position.z * pointsPerDepth)
+        let needed = min(max(missing, 0) / pointsPerDepth, Self.farthestBack)
+        let now = -pet.position.z
+        // Goes back at once when needed, comes forward slowly, and ignores small changes such as breathing.
+        if needed > now {
+            pet.position.z = -(now + (needed - now) * min(1, Float(dt) * 10))
+        } else if needed == 0 || (now - needed) * pointsPerDepth > 3 {
+            let next = now + (needed - now) * min(1, Float(dt) * 3)
+            pet.position.z = next < 0.002 ? 0 : -next
+        }
+    }
+
+    /// Points kept free below a dog, and how far back (meters) one may go for that.
+    private static let bottomGap: Float = 2
+    private static let farthestBack: Float = 1.5
+
     /// The world point under a strip point, `depth` meters toward the viewer.
     func worldPoint(forView p: CGPoint, depth: Float) -> SIMD3<Float> {
         let u = (Float(p.x) - Float(viewSize.width) / 2) / pointsPerMeter

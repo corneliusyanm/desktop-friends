@@ -107,6 +107,8 @@ struct PetDefinition: Decodable, Equatable, Sendable {
         var panting: Double = 0.15
         /// Shortest and longest stretch of panting in seconds.
         var pantSeconds: [Double] = [1, 20]
+        /// How far the nose tips up while the mouth is open (radians).
+        var pantNod: Double = 0.035
         /// Bouncy trot (0 = none).
         var bounce: Double = 0
         /// How big the bark is (1 = normal).
@@ -122,12 +124,13 @@ struct PetDefinition: Decodable, Equatable, Sendable {
             affection = try c.decodeIfPresent(Double.self, forKey: .affection) ?? d.affection
             panting = try c.decodeIfPresent(Double.self, forKey: .panting) ?? d.panting
             if let range = try c.decodeIfPresent([Double].self, forKey: .pantSeconds), range.count == 2, range[0] > 0, range[1] > range[0] { pantSeconds = range }
+            pantNod = try c.decodeIfPresent(Double.self, forKey: .pantNod) ?? d.pantNod
             bounce = try c.decodeIfPresent(Double.self, forKey: .bounce) ?? d.bounce
             drama = try c.decodeIfPresent(Double.self, forKey: .drama) ?? d.drama
         }
 
         private enum CodingKeys: String, CodingKey {
-            case sleepiness, curiosity, affection, panting, pantSeconds, bounce, drama
+            case sleepiness, curiosity, affection, panting, pantSeconds, pantNod, bounce, drama
         }
     }
 

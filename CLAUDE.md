@@ -218,6 +218,11 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   muzzle). Shadows are placed as seen from the front (`seen`): points given in 3D end up inside the head and do not show.
   Material 3 "Face" is short hair that fans out from the nose (`faceStrands`, center `faceCenter` in model.json). Once an
   eye is shut its lids sink behind `Plug`, and a line is drawn: `Lash` (blink, sleep) or `Joy` (happy arch).
+- Golden's ears (2026-12-30) are parts of their own (`path` in `ear`, `Dog.leaf`, `EAR_PARTS`), with two bones each (`Ear`, `Ear2`).
+  When they were one skin with the cheeks, a swing pulled the cheek along like melted plastic. `follow` hangs each half on a
+  soft spring, lets gravity pull when the head tilts, and stops them at the head. The owner's favorite expression is one photo
+  of a Golden: head tilted, nose up a little, small relaxed eyes, big smile, warm honey fur. `pantNod` tips the nose up only
+  while the mouth is open (with the mouth shut it looks like a frown).
 - Face bones: `Jaw`, `Tongue1/2`, `LidTop`, `LidLow` per eye (blink closes the top lid, a happy
   squint raises the low one, `joy` closes the eyes in an upward curve), `Ear.L/R`. Color is painted per vertex, alpha is gloss (eyes, nose).
 - Model format is now DFM2: 56 bytes per vertex, the last 4 are painted color and gloss.
@@ -232,7 +237,7 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
 - Live check with the rebuilt Shiba and Golden plus the Corgi, laptop and 5120 px monitor: 211 to 212 MB, 1.8% CPU
   idle, 2.8% walking. The dogs before them measured 206 to 211 MB in the same setup, so most of it is the big
   screen. Over the 200 MB budget; the owner accepted it (item 39). With the calmer behavior, finer Corgi, smooth panting and new eyes: 217 to 219 MB, 1.8 to 2.8% CPU.
-  With the new Golden face: 226 to 227 MB, 2.5 to 3.0% (the version before, measured in between: 219 to 224 MB, 2.1 to 2.9%).
+  With the new Golden face: 226 to 227 MB, 2.5 to 3.0% (the version before, measured in between: 219 to 224 MB, 2.1 to 2.9%). With separate ears: 227 MB, 2.2 to 2.7%.
   Model files are memory mapped: vertices, triangles and frames are read from the file, not copied.
 - `personality.bounce` must stay 0 for our own dogs: it lifts the whole dog, paws included.
 - To measure without touching the owner's settings or stats, run the optimized binary with
@@ -245,6 +250,9 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   point is one stroke: `.petted`, a heart, happiness up), pulling up 14 pt (or 40 pt while
   petting) picks the dog up. While a dog is held or falling the panel grows to the top of the
   screen (bottom edge fixed, so world positions do not move), then shrinks back.
+- **Whole dog visible.** We look down a little, so legs stretched toward the viewer are drawn lower and were cut off at the strip's
+  bottom (worst without a Dock, where nothing is free below the ground line). `StripRenderer.keepInView` moves such a dog back
+  (`position.z`), which is up on the screen, just enough. It uses `HitCapsule.corners`, the real outermost vertices.
 - **Carrying to another display.** The strip where the mouse went down gets all events until the
   button goes up. It asks `OverlayController.carry` which display is under the cursor; the dog is
   handed to that strip, which grows and holds it. Works for side by side and stacked displays.

@@ -56,6 +56,7 @@ def smooth(W, T, count, rounds):
         s = np.zeros_like(W); np.add.at(s, e[:, 0], W[e[:, 1]]); W = 0.5 * W + 0.5 * s / np.maximum(deg, 1)
     return W
 
+ears = []           # which parts are ears
 parts = []          # (points, triangles, normals, linear colors, gloss, weights)
 one = lambda n, name: np.eye(len(S.NAMES))[[S.NAMES.index(name)] * n]
 faced = getattr(S, "FACE_CENTER", None) is not None         # the Golden: a face made for the front view
@@ -90,6 +91,13 @@ bend = getattr(S, "TONGUE_BEND", S.MUZZLE_TIP); w = S.sm(bend - .030, bend - .00
 pink = flat(len(P), S.TONGUE)
 if faced: y = np.abs(S.hs(P)[:, 1]); pink = pink * (1 - .17 * np.exp(-(y / .008)**2) - .28 * (1 - S.sm(bend - .110, bend - .010, x)))[:, None]      # a soft line down the middle, darker toward the throat
 parts.append((P, T, normals(S.tongue, P), pink, np.full(len(P), .16), one(len(P), "Tongue1") * (1 - w) + one(len(P), "Tongue2") * w))
+
+# Hanging ears that are parts of their own: the first bone swings the ear, the second one its lower half
+for name, s in (("L", 1), ("R", -1)) if getattr(S, "EAR_PARTS", False) else ():
+    f = S.ear_part(s); P, Q = grid_mesh(f, *S.ear_box(s), .0022); P, T = decimate(P.astype(F), Q, 2600); P = smooth(P.astype(np.float64), T, len(P), 4).astype(F)
+    t = S.ear_along(P); root = S.sm(.02, .20, t); low = S.sm(.30, .80, t); W = one(len(P), "Head") * (1 - root)[:, None] + one(len(P), f"Ear.{name}") * (root * (1 - low))[:, None] + one(len(P), f"Ear2.{name}") * (root * low)[:, None]
+    n_ = normals(f, P); k = S.sm(.12, .42, t)[:, None]; n_ = normals(S.skin, P) * (1 - k) + n_ * k; n_ /= np.linalg.norm(n_, axis=1, keepdims=True)      # lit like the skull where it starts, so no edge shows there
+    ears.append(len(parts)); parts.append((P, T, n_, S.paint_ear(P), S.B["HAIR"] * (.5 + .5 * t), W))
 
 def ball(center, radii, basis, color, gloss, bone, keep=None, rings=10, segs=16):
     """Ellipsoid in head space. `basis` rows are its axes. `keep(direction)` cuts it."""
@@ -200,7 +208,7 @@ for name, s in (("L", 1), ("R", -1)):
 
 if faced:
     for i in furry: p = parts[i]; parts[i] = (*p[:4], np.where(p[3].sum(1) < .20, 0, S.hair_length(p[0])), p[5])      # the dark rim itself stays smooth
-kind = lambda i, p: (3 if i in furry else 2 if i in soft else 0) if faced else int(len(p[0]) == 221)
+kind = lambda i, p: (1 if i in ears else 3 if i in furry else 2 if i in soft else 0) if faced else int(len(p[0]) == 221)
 n = 0; idx = []
 for p in parts: idx.append(p[1] + n); n += len(p[0])
 cat = lambda i: np.concatenate([p[i] for p in parts])

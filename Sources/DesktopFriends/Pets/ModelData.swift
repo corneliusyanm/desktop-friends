@@ -31,6 +31,8 @@ struct ModelData: Sendable {
         let start: SIMD3<Float>
         let end: SIMD3<Float>
         let radius: Float
+        /// The vertices that stick out farthest in 26 directions (joint space): where the dog really ends.
+        let corners: [SIMD3<Float>]
     }
 
     var jointCount: Int { index.joints.count }
@@ -154,6 +156,8 @@ struct ModelData: Sendable {
             let sorted = values.sorted()
             return sorted[Int(Float(sorted.count - 1) * q)]
         }
+        let around: [Float] = [-1, 0, 1]
+        let directions = around.flatMap { x in around.flatMap { y in around.map { z in SIMD3(x, y, z) } } }.filter { $0 != .zero }
         return parents.indices.compactMap { j in
             let points = byJoint[j]
             guard points.count >= 3 else { return nil }
@@ -170,7 +174,8 @@ struct ModelData: Sendable {
                 let l = toLocal * SIMD4(p, 1)
                 return SIMD3(l.x, l.y, l.z)
             }
-            return HitCapsule(joint: j, start: local(a), end: local(b), radius: radius)
+            let corners = Set(directions.compactMap { d in points.max { simd_dot($0, d) < simd_dot($1, d) } })
+            return HitCapsule(joint: j, start: local(a), end: local(b), radius: radius, corners: corners.map(local))
         }
     }
 

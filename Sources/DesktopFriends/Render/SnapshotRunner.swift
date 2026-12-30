@@ -132,6 +132,7 @@ enum SnapshotRunner {
                 context.moving = others.filter { $0.state == .wander || $0.state == .run }.count
                 context.resting = others.filter { $0.state == .lie || $0.state == .sleep }.map(\.behavior.x)
                 dog.update(dt: 1.0 / 30, context: context)
+                renderer.keepInView(dog.pet, dt: 1.0 / 30)
                 let look = dog.behavior.look.animation
                 if frame >= skip, look != shown[i] {
                     shown[i] = look
@@ -182,6 +183,7 @@ enum SnapshotRunner {
                 player.mouth = pant.pose
                 player.advance(1.0 / 30)
                 player.apply()
+                if renderer.groundOffset >= 0 { renderer.keepInView(pet, dt: 1.0 / 30) }
                 let snap = try renderer.snapshot(pixelWidth: Int(size[0] * 2), pixelHeight: Int(size[1] * 2))
                 try writePNG(snap.image, to: folder.appending(path: String(format: "f%05d.png", frame)))
                 frame += 1

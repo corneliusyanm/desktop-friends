@@ -147,7 +147,7 @@ final class DogController {
             bounce += abs(sin(Float(trotTime) * 2 * .pi * 2.2)) * 0.02 * Float(pet.definition.personality.bounce)
         }
 
-        pet.position = SIMD3(behavior.x, behavior.height + bounce, 0)
+        pet.position = SIMD3(behavior.x, behavior.height + bounce, pet.position.z)  // z: see StripRenderer.keepInView
         pet.yaw = yaw
         player.advance(dt)
         player.apply()

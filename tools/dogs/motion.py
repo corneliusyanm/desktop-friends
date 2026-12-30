@@ -145,7 +145,7 @@ PANT = 1 / 3.0
 def pant_loop(t):
     """Mouth open, tongue out, one beat. The app lays only the mouth of this over the other clips, when and
     for how long it likes (PantRhythm), so panting never repeats in step with a movement."""
-    p = Pose(); p.face(open_=1, tongue=1, squint=.42, pant=.85 * wave(t, PANT)); return p
+    p = Pose(); p.face(open_=1, tongue=1, squint=S.B.get("PANT_SQUINT", .42), pant=.85 * wave(t, PANT)); return p
 
 def blinks(t, *at): return max(bump(t, a, .24) for a in at)
 
@@ -436,9 +436,9 @@ def smile(t):
     """The Golden's favorite: sits, faces you and smiles. Tilts its head, wags slowly, shuts its mouth for a
     moment when something catches its eye, then smiles again."""
     p = sit_pose(1.0); shut = hold(t, 9.2, 10.9, .3); pant = 0; breathe(p, t, 2.8); beat = wave(t, SMILE / 40)
-    tilt = 15 * hold(t, 3.0, 5.6, .4) - 11 * hold(t, 11.4, 13.4, .4); p.turn("Tail", yaw=16 * wave(t, SMILE / 16) * (1 - .8 * shut)); p.turn("Hips", yaw=1.6 * wave(t, SMILE / 16, .1))
-    p.turn("Neck", pitch=2 * pant); p.turn("Head", pitch=2 + 1.2 * beat * pant, yaw=9 * shut, roll=tilt); p.move("Head", z=.002 * beat * pant)
-    p.face(open_=.92 * pant, tongue=ease((pant - .2) / .8), squint=.34 * (1 - shut), pant=.8 * beat, ears=1.1 * shut - .2, blink=blinks(t, 1.6, 6.3, 9.0, 11.2)); return p
+    tilt = 15 * hold(t, 3.0, 5.6, .4) - 13 * hold(t, 6.6, 8.8, .4) - 14 * hold(t, 11.3, 13.5, .4); p.turn("Tail", yaw=16 * wave(t, SMILE / 16) * (1 - .8 * shut)); p.turn("Hips", yaw=1.6 * wave(t, SMILE / 16, .1))
+    p.turn("Chest", roll=.12 * tilt); p.turn("Neck", pitch=2 * pant, roll=.40 * tilt); p.turn("Head", pitch=2 + 1.2 * beat * pant, yaw=9 * shut, roll=tilt); p.move("Head", z=.002 * beat * pant)
+    p.face(open_=.92 * pant, tongue=ease((pant - .2) / .8), squint=.42 * (1 - shut), pant=.8 * beat, ears=1.1 * shut - .2, blink=blinks(t, 1.6, 6.3, 9.0, 11.2)); return p
 
 # --- The Corgi's own ways: short legs, big opinion, fluffy bottom.
 WIGGLE = 5.0
@@ -486,7 +486,15 @@ def follow(poses, loop):
                 for q in range(sub): h = dt / sub; e = f[i] + (g - f[i]) * q / sub; v += (e - w * w * d - 2 * damp * w * v) * h; d = d + v * h
         return out
     drop = S.B.get("EAR_DROP")                                 # hanging ears swing slower and wider
-    for s, k in SIDES:
+    if "Ear2.L" in N:
+        # Separate ears: each half hangs on its own soft spring and follows gravity when the head tilts. They swing out freely but not into the head.
+        down = np.array([G[N["Head"]].T @ np.array([0, 0, -1.0]) for G, _, _, _ in solved])
+        for s, k in SIDES:
+            for bone, hz, damp, gain, fall, inside in ((f"Ear.{s}", 1.9, .42, .62, .55, .03), (f"Ear2.{s}", 2.5, .34, .70, .30, .16)):
+                w = TAU * hz; tip = REST[N[bone]] - REST[N["Head"]] + np.array([0, 0, -.10]); d = spring(pull("Head", tip) * gain / .15 + down * fall * w * w, hz, damp)
+                for p, (x, y, _) in zip(poses, d):
+                    out = y * k; out = .55 * math.tanh(out / .55) if out > 0 else -inside * math.tanh(-out / inside); p.turn(bone, pitch=math.degrees(.35 * math.tanh(x / .35)), roll=k * math.degrees(out))
+    for s, k in SIDES if "Ear2.L" not in N else ():
         up = REST[N[f"Ear.{s}"]] - REST[N["Head"]] + ((0, k * .06, -.20) if drop else (0, k * .04, .19))
         d = np.clip(spring(pull("Head", up), 2.9 if drop else 4.6, .20 if drop else .22) * (-.9 if drop else .8) / .19, -.6 if drop else -.45, .6 if drop else .45)
         for p, (x, y, _) in zip(poses, d): p.turn(f"Ear.{s}", pitch=-math.degrees(x), roll=-math.degrees(y))

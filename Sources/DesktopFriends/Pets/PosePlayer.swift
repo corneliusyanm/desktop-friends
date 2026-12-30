@@ -216,7 +216,7 @@ final class PosePlayer {
             }
         }
         if let head = pet.rig.head {
-            pet.rotate(joint: head, in: &pose, by: (0.035 + 0.022 * mouth.body) * min(mouth.jaw, 1), aroundPetAxis: [0, 0, 1])
+            pet.rotate(joint: head, in: &pose, by: (Float(pet.definition.personality.pantNod) + 0.022 * mouth.body) * min(mouth.jaw, 1), aroundPetAxis: [0, 0, 1])
             pose[head].translation.y += 0.006 * mouth.body
         }
         if let belly = pet.rig.belly {  // the flanks pump along

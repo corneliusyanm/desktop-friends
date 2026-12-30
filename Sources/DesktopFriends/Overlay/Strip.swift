@@ -308,6 +308,7 @@ final class Strip: NSObject {
             own.cursorX = cursorX
             own.resting = dogs.filter { $0 !== dog && ($0.state == .lie || $0.state == .sleep) }.map(\.behavior.x)
             dog.update(dt: dt, context: own)
+            renderer.keepInView(dog.pet, dt: dt)
         }
         renderer.updateHearts(dt: dt)
         renderer.render(into: view.metalLayer)
