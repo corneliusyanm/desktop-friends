@@ -176,6 +176,10 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   in `docs/reviews/`. Main cause: both reuse the Corgi's long body (length 150 and 137 per 100 of
   shoulder height, real dogs about 110). Next version: real proportions per breed, plain outline
   approved by the owner first, then color, with only a hint of fur.
+- `tools/dogs/anatomy.py` is the new body builder for the Shiba and the Golden (shape only so far, not
+  used by the app yet). Unit: shoulder height = 1. Body and head are outlines (top line, bottom line,
+  width per x), legs, neck and tail are tapered chains, with little blending. The owner wants a GPT
+  review after every pass; those are in `docs/reviews/`. Outlines wait for the owner's OK (items 34, 35).
 - Face bones: `Jaw`, `Tongue1/2`, `LidTop`, `LidLow` per eye (blink closes the top lid, a happy
   squint raises the low one, `joy` closes the eyes in an upward curve), `Ear.L/R`. Color is painted per vertex, alpha is gloss (eyes, nose).
 - Model format is now DFM2: 56 bytes per vertex, the last 4 are painted color and gloss.
