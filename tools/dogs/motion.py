@@ -56,6 +56,7 @@ class Pose:
         """open_, tongue, blink, squint, joy: 0...1. A blink closes in a curve that hangs down, joy in
         one that arches up. `pant` wiggles jaw and tongue (-1...1)."""
         self.turn("Jaw", pitch=3.5 * max(1 - 4 * open_, 0) - JAW_OPEN * open_ - 3.0 * pant * open_)
+        if S.B.get("JAW_SLIM"): self.scale("Jaw", y=1 - S.B["JAW_SLIM"] * min(open_, 1))      # the lower jaw is narrower than the lips above it
         t = ease(tongue); self.tongue_out = t
         self.move("Tongue1", x=-0.125 * (1 - t), z=0.004 * (1 - t)); self.scale("Tongue1", x=0.55 + 0.45 * t, y=0.6 + 0.4 * t, z=0.25 + 0.75 * t)
         self.turn("Tongue2", pitch=55 * (1 - t) + 7 * pant); self.scale("Tongue2", x=0.5 + 0.5 * t, z=0.3 + 0.7 * t + 0.06 * pant)
@@ -185,14 +186,15 @@ def walk(t):
     p.turn("Neck", pitch=2.2 * c2(.36), yaw=-2.0 * s(.50)); p.turn("Head", pitch=2 - 2.8 * c2(.42) + .8 * slow, yaw=-1.4 * s(.50) + 3 * slow, roll=2.2 * s(.16))
     p.turn("Tail", yaw=11 * s(.22), pitch=5 * c2(.2)); p.face(open_=REST_OPEN, squint=.16, blink=blinks(t, 1.5)); return p
 
+NEW = hasattr(S, "level")                                   # built by anatomy.py: longer legs, so some poses go further
 RUN, RUN_DUTY, RUN_STRIDE = 13 / 30, .36, S.B["RUN_STRIDE"]
 def run(t):
     """A bouncy gallop: both back legs push, it stretches out, both front legs catch it."""
     p = Pose(); u = t / RUN
-    for name, f in (("BackPaw.L", 0), ("BackPaw.R", .09), ("FrontPaw.L", .47), ("FrontPaw.R", .57)): paw_path(p, name, (u - f) % 1.0, RUN_DUTY, RUN_STRIDE, .085, fold=48)
+    for name, f in (("BackPaw.L", 0), ("BackPaw.R", .16 if NEW else .09), ("FrontPaw.L", .46 if NEW else .47), ("FrontPaw.R", .63 if NEW else .57)): paw_path(p, name, (u - f) % 1.0, RUN_DUTY, RUN_STRIDE, .085, fold=48)
     c = lambda f=0: math.cos(TAU * (u - f)); s = lambda f=0: math.sin(TAU * (u - f))
     p.move("Body", z=.022 - .026 * math.cos(2 * TAU * (u - .20)) + .008 * c(.3), x=.012 * s(.1)); p.turn("Body", pitch=8.0 * c(.30), roll=1.5 * s(.1))
-    p.turn("Hips", pitch=-9 * c(.86)); p.turn("Chest", pitch=5 * c(.92)); p.scale("Body", x=1 + .035 * c(.36)); p.move("Neck", x=.012 * c(.36))
+    p.turn("Hips", pitch=(-15 if NEW else -9) * c(.86)); p.turn("Chest", pitch=(9 if NEW else 5) * c(.92)); p.scale("Body", x=1 + .035 * c(.36)); p.move("Neck", x=.012 * c(.36))
     p.turn("Neck", pitch=-5 * c(.34)); p.turn("Head", pitch=4 - 4.5 * c(.38)); p.turn("Tail", pitch=14 * s(.2))
     p.face(open_=.95, tongue=1, squint=.36, ears=-1.3, pant=.8 * s(.3)); return p
 
@@ -202,26 +204,27 @@ def drop_to(k, pitch, drop, dx, hips=0, chest=0, neck=0, head=0, dip=0.0):
     p.turn("Body", pitch=th); p.off[N["Body"]] = REST[N["Hips"]] + (dx * k, 0, -drop * k - .012 * dip) - REST[N["Body"]] - turn(pitch=th) @ c
     p.turn("Hips", pitch=hips * k); p.turn("Chest", pitch=chest * k); p.turn("Neck", pitch=neck * k); p.turn("Head", pitch=head * k); return p
 
+SIT_BEND = S.B.get("SIT_BEND", (20, 9, -9, -17)); THIGH = S.B.get("THIGH", (.30, .45, .20))      # how a sitting dog bends: hips, chest, neck, head; and how round the thighs get
 DROP = dict(sit=.12, lie=.12, sleep=.12, bow=.0)
 def sit_pose(k, dip=0.0):
-    p = drop_to(k, S.B["SIT_PITCH"], DROP["sit"], .075, hips=20, chest=9, neck=-9 + 4 * dip, head=-17 + 2 * dip, dip=dip); up = math.sin(math.pi * min(max(k, 0), 1))
+    p = drop_to(k, S.B["SIT_PITCH"], DROP["sit"], .075, hips=SIT_BEND[0], chest=SIT_BEND[1], neck=SIT_BEND[2] + 4 * dip, head=SIT_BEND[3] + 2 * dip, dip=dip); up = math.sin(math.pi * min(max(k, 0), 1))
     p.flat = k
     if S.B.get("HEEL"):                                      # round thighs over the folded legs, lower legs tucked inside
-        for s, _ in SIDES: p.scale(f"BackUpper.{s}", x=1 + .30 * k, y=1 + .45 * k, z=1 + .20 * k); p.scale(f"BackLower.{s}", x=1 - .35 * k, y=1 - .35 * k)
-    for s, y in SIDES: p.put_paw(f"BackPaw.{s}", x=(.155 + S.B.get("SIT_PAW", 0)) * k, y=y * (.035 + .22 * S.TALL) * k, z=.018 * up); p.put_paw(f"FrontPaw.{s}", x=.012 * k, y=-y * .012 * k)
-    p.turn("Tail", pitch=-20 * k); p.scale("Belly", y=1 + .05 * k, z=1 + .02 * k); p.move("Belly", z=-.012 * k, x=-.01 * k); return p
+        for s, _ in SIDES: p.scale(f"BackUpper.{s}", x=1 + THIGH[0] * k, y=1 + THIGH[1] * k, z=1 + THIGH[2] * k); p.scale(f"BackLower.{s}", x=1 - .35 * k, y=1 - .35 * k)
+    for s, y in SIDES: p.put_paw(f"BackPaw.{s}", x=(.155 + S.B.get("SIT_PAW", 0)) * k, y=y * S.B.get("SIT_OUT", .035 + .22 * S.TALL) * k, z=.018 * up); p.put_paw(f"FrontPaw.{s}", x=S.B.get("SIT_FRONT", .012) * k, y=-y * .012 * k)
+    p.turn("Tail", pitch=S.B.get("SIT_TAIL", -20) * k); tuck, thin = S.B.get("SIT_BELLY", (-.012, 1.02)); p.scale("Belly", y=1 + .05 * k, z=1 + (thin - 1) * k); p.move("Belly", z=tuck * k, x=-.01 * k); return p
 
 def lie_pose(k, sploot=0.0):
     """Belly on the floor, front paws ahead. `sploot`: back legs stretched out behind, corgi style."""
-    p = drop_to(k, 1.5, DROP["lie"] if sploot < .5 else DROP["sleep"], .0, hips=3, chest=2, neck=2, head=-2); up = math.sin(math.pi * min(max(k, 0), 1))
+    p = drop_to(k, -2.5 if NEW else 1.5, DROP["lie"] if sploot < .5 else DROP["sleep"], .0, hips=3, chest=2, neck=2, head=-2); up = math.sin(math.pi * min(max(k, 0), 1))
     p.flat = k * (1 - sploot); p.elbows_up = .35 * k if S.TALL > 0 else 0                # long legs: elbows out, not through the floor
     for s, y in SIDES:
-        p.put_paw(f"FrontPaw.{s}", x=(.150 + 1.1 * S.TALL) * k, y=-y * .010 * k, z=.015 * up); p.put_paw(f"BackPaw.{s}", x=(.13 + .9 * S.TALL - (.30 + 1.6 * S.TALL) * sploot) * k, y=y * (.045 + .25 * S.TALL + .02 * sploot) * k, z=.015 * up + .010 * sploot, pitch=-150 * sploot * k)
-    p.scale("Belly", y=1 + .07 * k, z=1 - .06 * k); p.scale("Body", y=1 + .03 * k); p.turn("Tail", pitch=-8 * k); return p
+        p.put_paw(f"FrontPaw.{s}", x=(.150 + (1.6 if NEW else 1.1) * S.TALL) * k, y=-y * .010 * k, z=.015 * up); p.put_paw(f"BackPaw.{s}", x=(.13 + .9 * S.TALL - (.30 + 1.6 * S.TALL) * sploot) * k, y=y * (.045 + .25 * S.TALL + .02 * sploot) * k, z=.015 * up + .010 * sploot, pitch=-150 * sploot * k)
+    p.scale("Belly", y=1 + .07 * k, z=1 - .06 * k); p.scale("Body", y=1 + .03 * k); p.turn("Tail", pitch=S.B.get("LIE_TAIL", -8) * k); return p
 
 def sleep_pose(k):
     """From lying to asleep: the chin sinks to the floor and the back legs slide out."""
-    p = lie_pose(1.0, sploot=ease(k)); n, h, z = S.B.get("SLEEP_NECK", (-31, 27, .175)); p.turn("Neck", pitch=n * k); p.turn("Head", pitch=h * k, roll=7 * k, yaw=6 * k); p.move("Head", z=-z * k, x=.03 * k); return p
+    p = lie_pose(1.0, sploot=ease(k) * S.B.get("SPLOOT", 1)); n, h, z = S.B.get("SLEEP_NECK", (-31, 27, .175)); p.turn("Neck", pitch=n * k); p.turn("Head", pitch=h * k, roll=7 * k, yaw=6 * k); p.move("Head", z=-z * k, x=.03 * k); return p
 
 SIT_IN = 0.8
 def sit_down(t):
@@ -292,7 +295,7 @@ def happy(t):
     """Whole-body wiggle, tippy taps, eyes closed with joy."""
     p = Pose(); s = lambda f=0: math.sin(TAU * (t / .4 - f))
     p.turn("Hips", yaw=13 * s(), roll=3 * s(.1)); p.move("Hips", y=.016 * s()); p.turn("Body", yaw=-3 * s(.05)); p.move("Body", z=-.010 + .006 * abs(s(.25))); p.turn("Chest", yaw=-6 * s(.08))
-    p.turn("Neck", yaw=3 * s(.15)); p.turn("Head", pitch=7, roll=5 * math.sin(TAU * t / HAPPY), yaw=2 * s(.2)); p.turn("Tail", yaw=26 * s(.12))
+    p.turn("Neck", yaw=3 * s(.15)); p.turn("Head", pitch=7, roll=5 * math.sin(TAU * t / HAPPY), yaw=2 * s(.2)); p.turn("Tail", yaw=26 * s(.12)); p.turn("Tail", pitch=S.B.get("HAPPY_TAIL", 0))
     for n, f in (("L", 0), ("R", .5)): p.put_paw(f"FrontPaw.{n}", z=.030 * max(0, math.sin(TAU * (t / .4 - f)))**1.2, pitch=-14 * max(0, math.sin(TAU * (t / .4 - f))))
     p.face(open_=1, tongue=1, joy=1.0, ears=-1.0, pant=.8 * s(.3)); return p
 
@@ -321,6 +324,7 @@ def land(t):
 
 def nose_down(p, k):
     """Front end down until the nose is near the floor."""
+    if NEW: p.turn("Body", pitch=-8 * k); p.move("Body", z=-.045 * k, x=.012 * k); p.turn("Chest", pitch=-7 * k); p.turn("Neck", pitch=-50 * k); p.turn("Head", pitch=2 * k); p.move("Head", x=.02 * k, z=-.085 * k); return
     p.turn("Body", pitch=(-5 - 45 * S.TALL) * k); p.move("Body", z=(-.018 - .45 * S.TALL) * k, x=.015 * k); p.turn("Chest", pitch=-9 * k); p.turn("Neck", pitch=-34 * k); p.turn("Head", pitch=-2 * k); p.move("Head", x=.02 * k, z=-.075 * k)
 EATING = 1.2
 def eat(t):
@@ -336,6 +340,9 @@ def bow(t):
     """Play bow: elbows down, bum up and wiggling."""
     p = Pose(); s = math.sin(TAU * t / .4); p.turn("Body", pitch=-15); p.move("Body", z=-.045, x=-.02); p.turn("Hips", yaw=10 * s, roll=2 * s); p.turn("Chest", yaw=-3 * s); p.turn("Neck", pitch=14); p.turn("Head", pitch=8, roll=6 * wave(t, BOW)); p.turn("Tail", yaw=26 * math.sin(TAU * (t / .4 - .12)), pitch=10)
     for n, k in SIDES: p.put_paw(f"FrontPaw.{n}", x=.115, y=k * .02); p.put_paw(f"BackPaw.{n}", x=-.01, y=k * .01)
+    if NEW:
+        p.turn("Body", pitch=-13); p.move("Body", z=-.055, x=-.02); p.turn("Neck", pitch=14); p.turn("Head", pitch=2); p.turn("Tail", pitch=S.B.get("HAPPY_TAIL", 0) * 1.2)
+        for n, k in SIDES: p.put_paw(f"FrontPaw.{n}", x=.215, y=k * .02)
     p.face(open_=1, tongue=1, squint=.42, ears=.5, pant=.8 * s); return p
 
 # --- The Shiba's own ways: light on its feet, proud, a bit cat-like. Replaces clips of the same name.
@@ -380,17 +387,17 @@ GROOM = 4.0
 def groom(t):
     """Sits and cleans a front paw like a cat."""
     p = sit_pose(1.0); breathe(p, t, 2.0); on = hold(t, .3, 3.6, .4); lick = math.sin(TAU * t * 2.2)
-    p.put_paw("FrontPaw.R", x=.250 * on, y=.085 * on, z=(.500 + .016 * lick) * on, pitch=-12 * on); p.turn("Chest", roll=-3 * on, yaw=-3 * on)
-    p.turn("Neck", pitch=-22 * on, yaw=-7 * on); p.turn("Head", pitch=(-15 + 5 * lick) * on, yaw=-7 * on, roll=7 * on); p.face(open_=.42 * on, tongue=on * (.55 + .35 * lick), joy=.8 * on, squint=.2, ears=-.3 * on); return p
+    p.put_paw("FrontPaw.R", x=.250 * on, y=.085 * on, z=(.440 + .016 * lick) * on, pitch=-12 * on); p.turn("Chest", roll=-3 * on, yaw=-3 * on)
+    p.turn("Neck", pitch=-29 * on, yaw=-7 * on); p.turn("Head", pitch=(-15 + 5 * lick) * on, yaw=-7 * on, roll=7 * on); p.face(open_=.42 * on, tongue=on * (.55 + .35 * lick), joy=.8 * on, squint=.2, ears=-.3 * on); return p
 
 def curl_pose(k):
     """From lying to curled up like a cinnamon roll: back in an arc, head resting by the back paws."""
-    p = lie_pose(1.0); p.hang = min(k * 1.5, 1); e = ease(k); p.flat = 1.0; p.elbows_up = e
+    p = lie_pose(1.0); e = ease(k); p.hang = e; p.flat = 1.0; p.elbows_up += (S.B.get("CURL_ELBOWS", 1) - p.elbows_up) * e
     p.turn("Body", roll=-14 * e); p.move("Body", z=-CURL_DROP * e)
-    p.turn("Hips", yaw=46 * e, pitch=-3 * e); p.turn("Chest", yaw=-44 * e, pitch=-6 * e); p.turn("Neck", yaw=-44 * e, pitch=-34 * e); p.turn("Head", yaw=-34 * e, pitch=20 * e, roll=10 * e); p.move("Head", z=-.13 * e, x=.02 * e)
+    p.turn("Hips", yaw=46 * e, pitch=-3 * e); p.turn("Chest", yaw=-44 * e, pitch=-6 * e); p.turn("Neck", yaw=-44 * e, pitch=-34 * e); p.turn("Head", yaw=-34 * e, pitch=20 * e, roll=10 * e); p.move("Head", z=-.15 * e, x=.02 * e)
     for s, y in SIDES:                                          # legs tucked in front of the belly
         a, _ = p.paw[f"FrontPaw.{s}"]; b, _ = p.paw[f"BackPaw.{s}"]; up = DROP["lie"] + .015
-        p.paw[f"FrontPaw.{s}"] = (a * (1 - e) + (REST[N[f"FrontPaw.{s}"]] + (.10, -.02 - y * .03, up + .02)) * e, 0)
+        p.paw[f"FrontPaw.{s}"] = (a * (1 - e) + (REST[N[f"FrontPaw.{s}"]] + (S.B.get("CURL_PAWS", (.10, .02))[0], -.02 - y * .03, up + S.B.get("CURL_PAWS", (.10, .02))[1])) * e, 0)
         p.paw[f"BackPaw.{s}"] = (b * (1 - e) + (REST[N[f"BackPaw.{s}"]] + (.20, -.05, up)) * e, 0)
     p.scale("Tail", x=1 - .10 * e, z=1 - .10 * e); p.turn("Tail", pitch=-34 * e, yaw=24 * e, roll=-30 * e); p.scale("Belly", y=1, z=1); return p
 CURL_DROP = 0.0
@@ -407,8 +414,8 @@ PAW = 4.0
 def give_paw(t):
     """Sits and offers you a paw, with a little wave."""
     p = sit_pose(1.0); breathe(p, t, 2.0); on = hold(t, .35, 3.5, .30); w = math.sin(TAU * t * 1.6) * on; beat = wave(t, 1 / 3.0) * on
-    p.put_paw("FrontPaw.R", x=.255 * on, y=-.01 * on, z=(.315 + .030 * w) * on, pitch=(6 + 12 * w) * on); p.turn("Chest", roll=3 * on, pitch=2 * on); p.move("Body", y=.010 * on)
-    p.turn("Neck", pitch=3 * on); p.turn("Head", pitch=4 * on, roll=9 * on); p.face(open_=on, tongue=on, squint=.2 + .25 * on, pant=beat, ears=.4 * on, blink=blinks(t, .3, 3.7)); return p
+    p.put_paw("FrontPaw.R", x=.255 * on, y=-.01 * on, z=(.315 + .030 * w) * on, pitch=(6 + 12 * w) * on); p.turn("Chest", roll=3 * on, pitch=2 * on); p.move("Body", y=.028 * on)
+    p.turn("Neck", pitch=3 * on); p.turn("Head", pitch=4 * on, roll=12 * on); p.face(open_=on, tongue=on, squint=.2 + .25 * on, pant=beat, ears=.4 * on, blink=blinks(t, .3, 3.7)); return p
 
 def golden_held(t):
     """Does not mind at all: hangs there, smiling."""

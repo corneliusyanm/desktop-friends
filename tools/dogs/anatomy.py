@@ -75,19 +75,19 @@ SHIBA = dict(
     nose=((.509, 0, .012), (.031, .051, .034)))
 
 GOLDEN = dict(
-    body=[(-.590, .800, .760, .020, 2.0), (-.560, .880, .680, .085, 2.0), (-.480, .945, .610, .140, 2.1), (-.350, .975, .555, .165, 2.2), (-.200, .980, .540, .158, 2.2), (-.030, .982, .505, .172, 2.2),
+    body=[(-.590, .800, .760, .020, 2.0), (-.560, .880, .680, .085, 2.0), (-.480, .945, .610, .140, 2.1), (-.350, .975, .535, .168, 2.2), (-.200, .980, .515, .164, 2.2), (-.030, .982, .505, .172, 2.2),
           (.130, .990, .485, .188, 2.2), (.270, 1.000, .465, .198, 2.2), (.390, .985, .470, .190, 2.1), (.505, .930, .510, .155, 2.0), (.562, .870, .575, .105, 2.0), (.585, .800, .660, .055, 2.0)],
     neck=[(.300, .800), (.430, .940), (.550, 1.080), (.640, 1.180)], neck_r=[.240, .215, .175, .145], neck_flat=.90,
     head_at=(.520, 1.225), head_tilt=-.05,
     head=[(.000, .040, -.050, .040, 2.0), (.035, .110, -.100, .105, 2.1), (.100, .162, -.155, .175, 2.3), (.180, .185, -.195, .205, 2.4), (.255, .175, -.195, .195, 2.4), (.310, .140, -.175, .160, 2.4),
           (.350, .092, -.155, .130, 2.5), (.420, .086, -.135, .118, 2.6), (.485, .080, -.118, .108, 2.5), (.528, .056, -.095, .085, 2.2), (.546, .000, -.040, .014, 2.0)],
     ear=dict(kind="down", at=(.110, .140, .088), tip=(.180, .240, -.245), base=.110, thick=.038),
-    front=[(.270, .128, .720), (.225, .126, .510), (.240, .120, .175), (.255, .120, .060)], front_r=[.125, .095, .063, .056],
-    back=[(-.390, .115, .740), (-.312, .122, .440), (-.490, .118, .220), (-.478, .118, .060)], back_r=[.170, .126, .068, .057],
-    thigh=((-.405, .098, .612), (.198, .120, .275), .16),
-    paw=(.098, .075, .052), front_paw=.285, back_paw=-.450,
-    tail=[(-.540, 0, .915), (-.680, 0, .905), (-.850, 0, .860), (-1.010, 0, .860), (-1.130, 0, .915)], tail_r=[.068, .062, .053, .042, .014],
-    feather=[(-.620, .035), (-.720, .065), (-.850, .080), (-.970, .065), (-1.080, .030)],
+    front=[(.270, .128, .720), (.225, .126, .510), (.240, .120, .175), (.255, .120, .060)], front_r=[.132, .110, .078, .062],
+    back=[(-.395, .115, .740), (-.374, .122, .440), (-.440, .118, .225), (-.428, .118, .060)], back_r=[.172, .146, .097, .067],
+    thigh=((-.408, .098, .580), (.184, .120, .305), .05),
+    paw=(.098, .075, .052), front_paw=.285, back_paw=-.402,
+    tail=[(-.540, 0, .915), (-.655, 0, .850), (-.755, 0, .700), (-.835, 0, .545), (-.935, 0, .455)], tail_r=[.068, .062, .053, .042, .014],
+    feather=[(-.640, .045), (-.700, .072), (-.765, .088), (-.830, .078), (-.890, .045)], feather_out=(-.055, -.012),
     nose=((.533, 0, .020), (.038, .068, .044)))
 DOGS = dict(shiba=SHIBA, golden=GOLDEN)
 
@@ -113,13 +113,14 @@ class Dog:
             return [(x + (x2 - x) * k, y + (y2 - y) * k, z + (z2 - z) * k)] + pts[1:], [rs[0] * .80 + rs[1] * .10] + rs[1:]
         for pts, rs, px in ((d["front"], d["front_r"], d["front_paw"]), (d["back"], d["back_r"], d["back_paw"])):
             c = chain(m, *low(pts, rs), .018); y = pts[-1][1]; paw = egg(m, (px, y, Z * .96), (X, Y, Z)); paw = su(paw, egg(m, (px + X * .42, y, Z * .80), (X * .55, Y * .98, Z * .78)), .02)
+            c = ss(c, m[..., 1] - .024, .024)                         # a gap between left and right, so no skin web between them
             c = su(c, np.maximum(paw, -m[..., 2]), .022); o = c if o is None else np.minimum(o, c)
         return o
     def tail(self, p):
         d = self.d; P = smoothline(d["tail"], 5); R = np.interp(np.linspace(0, 1, len(P)), np.linspace(0, 1, len(d["tail_r"])), d["tail_r"]); t = chain(p, [tuple(v) for v in P], R, .012)
         if "feather" in d:
             F_ = d["feather"]; xs = np.array([f[0] for f in F_]); zc = np.interp(-xs, -np.array([q[0] for q in d["tail"]]), [q[2] for q in d["tail"]])
-            f = chain(p, [(x, 0, z - .045 - .35 * r) for x, z, (_, r) in zip(xs, zc, F_)], [r for _, r in F_], .05, flat=.45); t = su(t, f, .06)
+            ox, oz = d["feather_out"]; f = chain(p, [(x + ox * -.6 * (r / .08), 0, z + oz - .25 * r) for x, z, (_, r) in zip(xs, zc, F_)], [r for _, r in F_], .05, flat=.45); t = su(t, f, .06)
         return t
     def torso(self, p, m):
         d = self.d; o = su(self.body_(p), egg(p, (.455, 0, .745), (.095, .115, .150)), .060)
@@ -150,10 +151,10 @@ def lin(h):
 LOOKS = dict(
     shiba=dict(COAT="232224", LIGHT="2C2B2C", WHITE="EFE6D6", TAN="BD8850", BROW="C99556", INNER="C99B78", IRIS="291B13", LASH="6B4E36", LIP_COLOR="302621", DARK="0D0908", PAINT="shiba", HAIR=.28, STYLE="shiba",
                EYE=(.290, .098, .066), EYES=1.10, EYE_TILT=.11, LID_UP=.0204, LID_LOW=.0157, GLINTS=(((-.0080, .0085), .0050),), CORNER=.350, LIPS=.0074, LIP=[(.32, -.043), (.355, -.053), (.39, -.062), (.43, -.058), (.49, -.044), (.54, -.036)],
-               STEP=14 / 30, STRIDE=.270, RUN_STRIDE=.400, SIT_PITCH=30., EYE_GLOSS=.55, TRIS=52000, GRID=.0030, SQUINT=42, SOFT=8, HEEL=66, SIT_PAW=.125, SLEEP_NECK=(-27, 19, .120)),
-    golden=dict(COAT="D69C54", LIGHT="EDC080", WHITE="F5DEB5", DEEP="C08040", HEAD_COAT="E4B06C", MUZZLE="F3D39B", INNER="C08A58", IRIS="382319", LASH="503526", LIP_COLOR="58382B", NOSE_COLOR="291F1D", TONGUE="D9828D", JAW_OPEN=11.7, DARK="5C3C26", LID="EDC387", PAINT="golden", HAIR=.13, STYLE="golden", EAR_DROP=True,
-               EYE=(.294, .0905, .058), EYES=1.04, EYE_TILT=-.02, LID_UP=.0188, LID_LOW=.0145, CORNER=.332, LIPS=.0058, LIP=[(.32, -.055), (.352, -.067), (.39, -.081), (.44, -.076), (.50, -.062), (.56, -.052)],
-               STEP=.6333, STRIDE=.280, RUN_STRIDE=.410, SIT_PITCH=28., EYE_GLOSS=.55, GLINTS=(((-.0080, .0085), .0060),), TRIS=52000, GRID=.0030, SQUINT=42, SOFT=8, HEEL=66, SIT_PAW=.125, SLEEP_NECK=(-27, 19, .120)))
+               CURL_ELBOWS=1, CURL_PAWS=(.17, .025), STEP=16 / 30, STRIDE=.270, RUN_STRIDE=.400, SIT_PITCH=42., SIT_FRONT=.000, SIT_BELLY=(.085, .75), SIT_BEND=(9, 3, -14, -28), THIGH=(.10, .15, .08), EYE_GLOSS=.55, TRIS=52000, GRID=.0030, SQUINT=42, SPLOOT=0, SOFT=30, SIT_OUT=.036, HEEL=66, SIT_PAW=.125, SLEEP_NECK=(-27, 19, .120)),
+    golden=dict(COAT="D2954E", LIGHT="EDC68E", WHITE="F7E6C8", DEEP="B97A3C", HEAD_COAT="E3B276", MUZZLE="F6E2C0", INNER="C08A58", IRIS="382319", LASH="503526", LIP_COLOR="3A241D", NOSE_COLOR="35231F", TONGUE="D77E8B", JAW_OPEN=17.0, JAW_SLIM=.16, DARK="3A2418", LID="EDC387", PAINT="golden", HAIR=.20, STYLE="golden", EAR_DROP=True,
+               EYE=(.294, .0905, .058), EYES=1.04, EYE_TILT=-.02, LID_UP=.0188, LID_LOW=.0145, CORNER=.330, LIPS=.0062, LIP=[(.31, -.040), (.340, -.058), (.375, -.078), (.44, -.076), (.50, -.062), (.56, -.052)],
+               STEP=.6333, STRIDE=.280, RUN_STRIDE=.410, HAPPY_TAIL=-34, SIT_TAIL=-80, LIE_TAIL=-16, SIT_PITCH=44., SIT_BEND=(6, 4, -16, -28), THIGH=(.10, .15, .08), EYE_GLOSS=.55, GLINTS=(((-.0080, .0085), .0060),), TRIS=52000, GRID=.0030, SQUINT=42, SPLOOT=0, SOFT=30, SIT_OUT=.036, HEEL=66, SIT_PAW=.125, SLEEP_NECK=(-40, 30, .165)))
 DOG = os.environ.get("DOG", "shiba"); B = LOOKS.get(DOG, LOOKS["shiba"]); dog = Dog(DOGS.get(DOG, SHIBA)); D_ = dog.d
 U, HEAD, MID = .70, .95, A(.17, 0, 0); FK = HEAD / U
 TALL = .12; EYES, EYE_TILT, LID_UP, LID_LOW = B["EYES"], B["EYE_TILT"], B["LID_UP"], B["LID_LOW"]
@@ -190,9 +191,9 @@ def trunk(P): p = P / F(U); return su(dog.torso(p, mir(p)), dog.neck(p), .095) *
 def skin(P): return su(body(P), head(hs(P)) * F(HEAD), .030 * U)
 MUZZLE_TIP = face(D_["nose"][0][0], 0, 0)[0]
 def tongue(P):
-    v = loft(hs(P)); e = D_["nose"][0][0] - .012; z = lambda x: float(_lip(np.array(x))) + .001; w = v * A(1, .26, 1)
-    t = chain(w, [(.36, 0, z(.38) - .010), (e - .07, 0, z(e - .07)), (e - .010, 0, z(e) + .003), (e + .008, 0, z(e) + .002), (e + .020, 0, z(e) - .004), (e + .027, 0, z(e) - .014)], [.0105, .0112, .0112, .0112, .0110, .0106], .007)
-    t = su(t, egg(v, (e + .026, 0, z(e) - .021), (.0095, .0415, .036)), .018)
+    v = loft(hs(P)); e = D_["nose"][0][0] - .012; z = lambda x: float(_lip(np.array(x))) + .001; end = z(e) - .062; w = v * A(1, .17, 1); drop = np.clip((end + .046 - v[..., 2]) / .046, 0, .97) * (v[..., 0] > e - .02); w[..., 1] /= np.sqrt(1 - drop**2)      # the tip ends in a half circle
+    P_ = smoothline([(.36, 0, z(.38) - .010), (e - .07, 0, z(e - .07)), (e - .010, 0, z(e) + .003), (e + .012, 0, z(e) + .006), (e + .028, 0, z(e) - .004), (e + .035, 0, z(e) - .026), (e + .036, 0, end + .0085)], 4)
+    t = chain(w, [tuple(q) for q in P_], [.0085] * len(P_), .0015)
     return (t + .0030 * np.exp(-(v[..., 1] / .007)**2) * sm(z(e) - .060, z(e) - .035, v[..., 2])) * F(U)
 TONGUE_BOX = (from_head(*face(.42, 0, -.09)), (-.13, -.05, -.10), (.13, .05, .07))
 BOUNDS = ([-1.22 * U, -.30, -.03], [1.20 * U, .30, 1.62 * U])
@@ -206,7 +207,8 @@ def inside(h):
 def in_mouth(P): h = hs(P); g, xr, _ = mouth(h); return (inside(h) > .003) | ((g < .008) & (xr > 0))
 def hair_length(P):
     v = loft(hs(P)); f = 1 - sm(-.03, .05, head(hs(P)) * HEAD - body(P)); e = 1 - sm(.00, .03, dog.ear(mir(v)))
-    return B["HAIR"] * (1 - .80 * f * (1 - .5 * e)) * (.35 + .65 * sm(.30, .55, P[:, 2] / U))
+    x = P[:, 0] / U; long = .80 + .45 * sm(.22, .42, x) + .30 * sm(.26, .40, -x)      # longer on neck, chest and thighs than on the ribs
+    return B["HAIR"] * long * (1 - .72 * f * (1 - .7 * e)) * (.40 + .60 * sm(.30, .55, P[:, 2] / U))
 
 # --- Paint (table units)
 def noise(p, f, seed):
@@ -234,15 +236,20 @@ def paint_shiba(p, m, v, vm, mix, into, flat):
     light = np.minimum(np.where(w < -.018, side - .03, side), cheek); c = mix(c, B["TAN"], into(light, .014))
     c = mix(c, B["WHITE"], .95 * into(np.minimum(np.maximum(w - top + .034, .075 - u), np.maximum(w - .004, .35 - u)), .018) * into(light, .014))
     c = mix(c, B["BROW"], into(egg(vm + A(0, 0, 0) + (vm[:, 1:2] - .080) * A(0, 0, .35), (.272, .080, .146), (.034, .024, .0185)) + noise(v, 60, 4) * .004, .006)); return b, ears(c, v, vm, mix)
+def streaks(p, y, seed, lean=(-.42, -.90), across=62, along=7):
+    """Soft tone changes that run the way the hair lies, about -1...1."""
+    a, b = lean; q = np.stack([(p[:, 0] * a + p[:, 2] * b) * along, (p[:, 0] * -b + p[:, 2] * a) * across, y * across * .8], -1).astype(F); r = np.random.RandomState(seed); o = 0
+    for k in range(9): o = o + np.sin(q @ A(*(r.normal(size=3) * (.6 + .12 * k))) + r.uniform(0, 6.3))
+    return np.clip(o / 4.2, -1, 1)
 def paint_golden(p, m, v, vm, mix, into, flat):
-    x, y, z = p[:, 0], m[:, 1], p[:, 2]; b = mix(flat(B["LIGHT"]), B["COAT"], sm(.52, .90, z)); b = mix(b, B["DEEP"], .12 * sm(.90, 1.02, z))
-    b = mix(b, B["WHITE"], .70 * (1 - sm(-.04, .08, egg(p, (.56, 0, .74), (.10, .15, .24))))); b = mix(b, B["WHITE"], .55 * (1 - sm(-.03, .07, egg(m, (-.54, .08, .56), (.07, .08, .20)))))
-    b = mix(b, B["WHITE"], .50 * (1 - sm(.36, .62, z))); t = dog.tail(p) < .02; b = mix(b, B["WHITE"], .60 * t * (1 - sm(.80, .87, z)) * (x < -.6))
-    u, s, w = v[:, 0], vm[:, 1], v[:, 2]; c = mix(flat(B["HEAD_COAT"]), B["MUZZLE"], .90 * sm(.27, .37, u)); c = mix(c, B["LIGHT"], .7 * (1 - sm(-.12, -.03, w))); c = mix(c, B["WHITE"], .55 * (1 - sm(-.115, -.06, w)))
+    x, y, z = p[:, 0], m[:, 1], p[:, 2]; st = streaks(p, y, 4); b = mix(flat(B["LIGHT"]), B["COAT"], sm(.56, .88, z + .022 * st)); b = mix(b, B["DEEP"], .36 * sm(.84, 1.02, z + .04 * st)); b = mix(b, B["DEEP"], .07 * np.maximum(st, 0) * sm(.45, .7, z)); b = mix(b, B["WHITE"], .07 * np.maximum(-st, 0))
+    b = mix(b, B["WHITE"], .80 * (1 - sm(-.05, .10, egg(p, (.56, 0, .80), (.12, .15, .28)) + .030 * streaks(p, y, 6, (.15, -.99))))); b = mix(b, B["WHITE"], .55 * (1 - sm(-.03, .07, egg(m, (-.54, .08, .56), (.07, .08, .20)))))
+    b = mix(b, B["WHITE"], .50 * (1 - sm(.36, .62, z))); t = dog.tail(p) < .02; b = mix(b, B["LIGHT"], .55 * t * (1 - sm(.62, .84, z + .03 * st)) * (x < -.6)); b = mix(b, B["WHITE"], .35 * t * (1 - sm(.42, .66, z)) * (x < -.6))
+    u, s, w = v[:, 0], vm[:, 1], v[:, 2]; c = mix(flat(B["HEAD_COAT"]), B["MUZZLE"], .90 * sm(.27, .37, u)); hs_ = streaks(v, s, 8, (-.80, -.60), 40, 6); c = mix(c, B["DEEP"], .16 * np.maximum(hs_, 0) * (1 - sm(.20, .32, u))); c = mix(c, B["LIGHT"], .7 * (1 - sm(-.12, -.02, w + .02 * hs_))); c = mix(c, B["WHITE"], .75 * (1 - sm(-.115, -.04, w + .02 * hs_)))
     c = mix(c, B["LIGHT"], .55 * (1 - sm(-.01, .03, egg(vm, (.268, .080, .135), (.045, .038, .022))))); return b, ears(c, v, vm, mix)
 def ears(c, v, vm, mix):
     e = D_["ear"]; d = dog.ear(vm); on = 1 - sm(.002, .018, d); a, t = np.array(e["at"]), np.array(e["tip"]); L = np.linalg.norm(t - a); k = ((vm - A(*a)) @ A(*((t - a) / L))) / L
-    if e["kind"] == "down": return mix(c, B["DEEP"], .85 * on * sm(-.05, .25, k))
+    if e["kind"] == "down": st = streaks(v, vm[:, 1], 11, (.20, -.98), 40, 6); return mix(mix(c, B["COAT"], .9 * on * sm(-.05, .25, k)), B["DEEP"], on * sm(.0, .5, k) * np.clip(.38 + .34 * st, 0, 1))
     f = np.array([.86, .50, 0.]); u = (t - a) / L; f -= u * (f @ u); f /= np.linalg.norm(f); w = np.cross(f, u); q = vm - A(*a); s = np.abs(q @ A(*w)); front = (q @ A(*f)) > .004
     return mix(c, B["INNER"], (1 - sm(-.006, .008, s - (e["base"] * (1 - np.clip(k, 0, 1))**.85 * .66 - .010))) * front * sm(.06, .16, k) * on)
 def face_lines(c, h):
@@ -270,12 +277,14 @@ def body_weights(P):
     W[:, at("Hips")] = hips; W[:, at("Chest")] = chest * (1 - nk); W[:, at("Neck")] = nk; W[:, at("Body")] = np.maximum(1 - hips - chest, 0)
     belly = .5 * (1 - sm(.52, .66, z)) * (1 - sm(.16, .30, np.abs(x + .08))); W *= (1 - belly)[:, None]; W[:, at("Belly")] = belly
     T = D_["tail"]; t = 1 - sm(-.02, .05, dog.tail(p) - full); far = sm(.0, .16, np.hypot(x - T[0][0], z - T[0][2]) - np.hypot(T[2][0] - T[0][0], T[2][2] - T[0][2]) * .55); W *= (1 - t)[:, None]; W[:, at("Tail")] = t * (1 - far); W[:, at("Tail2")] = t * far
-    leg = dog.legs(m); w = sm(-.035, .040, full - leg); c, r, a = D_["thigh"]; f0, R = D_["front"][0], D_["front_r"][0]
+    leg = dog.legs(m); w = sm(-.035, .040, full - leg) * (1 - .85 * (1 - sm(.015, .070, m[:, 1])) * (1 - sm(.010, .050, tr)))      # the middle of the chest and belly stays with the trunk
+    c, r, a = D_["thigh"]; f0, R = D_["front"][0], D_["front_r"][0]
     bulk = {"Front": egg(m, (f0[0], f0[1], f0[2] - .05), (R * 1.3, R, R * 2.0)), "Back": egg(m, c, r, a)}; half = {"Front": x > -.05, "Back": x <= -.05}
     for name in ("Front", "Back"):
-        J = D_[name.lower()]; soft = (.50 if name == "Front" else .60) * (1 - sm(-.02, .06, bulk[name])) * (1 - w)
+        J = D_[name.lower()]; soft = (.50 if name == "Front" else .60) * (1 - sm(-.02, .06, bulk[name])) * (1 - w) * sm(.030, .100, m[:, 1]) * (sm(.49, .60, z) if name == "Front" else 1)
         for sd, k in (("L", 1), ("R", -1)):
             on = ((p[:, 1] * k > 0) & half[name]).astype(float); a_, b_ = w * on, soft * on; W *= (1 - a_ - b_)[:, None]; paw = 1 - sm(.065, .125, z); up = sm(J[1][2] - .05, J[1][2] + .07, z + (.35 * (x - J[1][0]) if name == "Back" else 0))
+            up = np.maximum(up, 1 - sm(.005, .045, tr))                       # skin of the trunk never follows the lower legs
             if name == "Front": parts = {"Upper": up, "Lower": (1 - up) * (1 - paw), "Paw": (1 - up) * paw}
             else: mid = sm(J[2][2] - .035, J[2][2] + .040, z); parts = {"Upper": up, "Lower": (1 - up) * mid, "Hock": (1 - up) * (1 - mid) * (1 - paw), "Paw": (1 - up) * (1 - mid) * paw}
             for q, v in parts.items(): W[:, at(f"{name}{q}.{sd}")] += a_ * v

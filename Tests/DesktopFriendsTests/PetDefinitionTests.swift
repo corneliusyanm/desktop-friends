@@ -30,7 +30,7 @@ struct PetDefinitionTests {
         #expect(pet.states["walk"]?.clip == "Walk")
         #expect(pet.states["sit"]?.intro == "SitDown")
         #expect(pet.states["idle"]?.introAfter?["sit"] == "SitUp")
-        #expect(pet.bones.tail == ["Tail"])
+        #expect(pet.bones.tail == ["Tail", "Tail2"])
         #expect(pet.bones.tailWagAxis.count == 3)
     }
 

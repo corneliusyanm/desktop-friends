@@ -172,20 +172,24 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   on slower springs. It pants most of the time, offers a paw when it sits, and likes being held.
 - The old Quaternius model is not used by any dog now. It stays in the repo for the model tests, and
   `bundle.sh` leaves it out of the app. Procedural poses (`poses`) still work but no pet uses them.
-- 2026-12-30: the owner rejected this Golden and still finds the Shiba too round. Outside reviews are
-  in `docs/reviews/`. Main cause: both reuse the Corgi's long body (length 150 and 137 per 100 of
-  shoulder height, real dogs about 110). Next version: real proportions per breed, plain outline
-  approved by the owner first, then color, with only a hint of fur.
-- `tools/dogs/anatomy.py` is the new body builder for the Shiba and the Golden (shape, face, colors, bones;
-  not in the app yet). Unit: shoulder height = 1. Body and head are outlines (top line, bottom line,
-  width per x), legs, neck and tail are tapered chains, with little blending. `make dog-shiba` and
-  `make dog-golden` now use it, so pass `MODELS=<relative folder>` until the new ones go into the app.
-  The owner wants a GPT review after every pass; those are in `docs/reviews/`. Shape is done (owner's
-  note: the back and thighs come down lower). Color and face wait for the owner's OK (items 36, 37).
-  Known: sitting tears the skin, the movement pass comes next.
-- New builder details: finer grid (`GRID`) worked out only near the surface, 52,000 triangles. The head is
-  tilted, so eyes and lids go through `level`. Shut lids grow a little to cover the rim of the eye and are
-  painted like the fur where they rest. Fur shines less than smooth skin (`dull` in the shader).
+- 2026-12-30: the owner rejected that Golden and found that Shiba too round (both reused the Corgi's long
+  body). Both were rebuilt with real proportions and are in the app since 2026-12-30. The two bullets above
+  describe behavior that still holds; their old shapes in `breeds.py` and `shape.py` are not used anymore
+  (only the Corgi is built from there).
+- `tools/dogs/anatomy.py` builds the Shiba and the Golden: shape, face, colors, bones, weights. Unit: shoulder
+  height = 1. Body and head are outlines (top line, bottom line, width per x), legs, neck and tail are
+  tapered chains, with little blending. `LOOKS` holds each dog's colors and pose settings.
+  The owner wants a GPT-6.3-Astra review after every pass; those are in `docs/reviews/`.
+- Owner's notes on these two: thighs come down lower; Shiba look is approved; Golden needs a little hair and
+  color gradient (not smooth, not hairy), a smile like the photos (lips in two curves, corners up, narrow
+  jaw, big tongue), and full, almost straight back legs. Its tail hangs (`SIT_TAIL`, `LIE_TAIL`, `HAPPY_TAIL` lift it).
+- Details: finer grid (`GRID`) worked out only near the surface, 52,000 triangles. The head is tilted, so eyes
+  and lids go through `level`. Shut lids grow a little to cover the rim of the eye and are painted like the fur
+  where they rest. Fur shines less than smooth skin (`dull` in the shader). `streaks` paints soft tone changes
+  along the hair. `JAW_SLIM` narrows the lower jaw as it opens.
+- Skin rules that stopped tearing: left and right legs never touch (a gap in `legs`), trunk skin never follows the
+  lower leg bones, the belly tucks in when sitting (`SIT_BELLY`), and the curl keeps the elbows in (`CURL_PAWS`).
+- To try a look without touching the app: `make dog-shiba MODELS=<relative folder>` and `DF_RESOURCES`.
 - Face bones: `Jaw`, `Tongue1/2`, `LidTop`, `LidLow` per eye (blink closes the top lid, a happy
   squint raises the low one, `joy` closes the eyes in an upward curve), `Ear.L/R`. Color is painted per vertex, alpha is gloss (eyes, nose).
 - Model format is now DFM2: 56 bytes per vertex, the last 4 are painted color and gloss.
@@ -197,8 +201,9 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   walking 2.5% CPU, idle 1.4%, running 2.4%, sleeping 0.6%, 199 to 202 MB (old dogs in the same
   setup: 192 to 196 MB). Memory is right at the 200 MB budget, so watch it when more own models
   are added.
-- Live check with all three own dogs, laptop screen only: 193 MB, 2.9% CPU walking, 1.7% idle.
-  Two displays not measured with this mix yet; expect 200 to 203 MB, right at the budget.
+- Live check with the rebuilt Shiba and Golden plus the Corgi, laptop and 5120 px monitor: 211 to 212 MB, 1.8% CPU
+  idle, 2.8% walking. The dogs before them measured 206 to 211 MB in the same setup, so most of it is the big
+  screen. Over the 200 MB budget; the owner decides (item 39).
   Model files are memory mapped: vertices, triangles and frames are read from the file, not copied.
 - `personality.bounce` must stay 0 for our own dogs: it lifts the whole dog, paws included.
 - To measure without touching the owner's settings or stats, run the optimized binary with

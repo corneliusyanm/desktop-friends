@@ -2,7 +2,7 @@
   "id": "shiba",
   "displayName": "Shiba",
   "model": "shiba",
-  "scale": 0.42,
+  "scale": 0.53,
   "yawToFaceRightDegrees": 0,
   "colors": {},
   "states": {
@@ -84,7 +84,8 @@
       "Neck"
     ],
     "tail": [
-      "Tail"
+      "Tail",
+      "Tail2"
     ],
     "tailWagAxis": [
       0,
