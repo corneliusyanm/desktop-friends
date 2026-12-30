@@ -7,6 +7,7 @@ Head parts live in their own "head space" (origin in the middle of the skull), s
 import math
 import os
 import numpy as np
+from anatomy import smoothline
 from breeds import BREEDS
 
 F = np.float32
@@ -17,17 +18,19 @@ DROP, SHORT, GIRTH, LEGS, HEAD, JOWLS, MUZZLE, EARS, EYES, NOSE_SIZE = (
     B[k] for k in "DROP SHORT GIRTH LEGS HEAD JOWLS MUZZLE EARS EYES NOSE_SIZE".split())
 COAT, LIGHT, WHITE = B["COAT"], B["LIGHT"], B["WHITE"]
 PAWS, DEEP = B["PAWS"], B["DEEP"]
-LIPS = 0.0075        # width of the line between the closed lips (the jaw bone opens the mouth)
+LIPS = B.get("LIPS", 0.0066)        # width of the line between the closed lips (the jaw bone opens the mouth)
 TALL = DROP + 0.060  # how much taller than the Corgi, whose bones the numbers below were made for
 
-PINK, DARK, LIP, MOUTH = "EDA79B", "2A1A16", "4A2C25", "7A2A2C"
-IRIS, PUPIL, NOSE_COLOR, TONGUE = B.get("IRIS", "4A2614"), "080404", "241815", "E9808A"
+PINK, DARK, LIP, MOUTH, DEEP_MOUTH = "E3A999", "2E1C16", "4A2E25", "7A3A40", "321C20"
+IRIS, PUPIL, NOSE_COLOR, TONGUE = B.get("IRIS", "3A2013"), "080404", "2A1F1D", "D97F8A"
 
 HEAD_AT = np.array([B["HEAD_X"], 0, B["HEAD_Z"] + DROP], F)
 EYE_AT = (0.117, 0.069, 0.020)
-LID_UP, LID_LOW = 0.0235, 0.0200
-MOUTH_BACK, MOUTH_WIDE = 0.092, 0.092
+LID_UP, LID_LOW = 0.0242, 0.0188
+MOUTH_BACK, MOUTH_WIDE = 0.092, 0.088
 MUZZLE_TIP = 0.150 + 0.115 * MUZZLE
+NOSE_AT, NOSE_R = (MUZZLE_TIP + 0.026, 0, -0.022), tuple(v * NOSE_SIZE for v in (0.0232, 0.0370, 0.0259))
+TONGUE_BEND = MUZZLE_TIP + 0.030      # where the tip's own bone takes over
 
 
 # --- Basic shapes
@@ -163,16 +166,31 @@ def feathers(p, m):
 
 def strands(p): return 0.0030 * noise(p * A(0.5, 1, .8), 34, 1)                                            # a soft, uneven outline
 
+def inside(h):
+    """How deep a point lies behind the lips (0 on the outside of the head)."""
+    _, xr, mid = mouth(h); return np.maximum(-head(h, cut_mouth=False), 0) * (np.abs(mid) < .090) * (xr > -.02) * (np.abs(h[..., 1]) < MOUTH_WIDE + .006)
+
 def in_mouth(P):
     """True for points on the lips and inside the mouth (drawn without edge light)."""
     h = hs(P); g, xr, _ = mouth(h)
-    return (g < .010) & (xr > -.02) & (np.abs(h[:, 1]) < MOUTH_WIDE + .008) & (-head(h, cut_mouth=False) > -.002)
+    return (inside(h) > .003) | ((g < .006) & (xr > 0) & (np.abs(h[:, 1]) < MOUTH_WIDE))
+
+def is_nose(P): return nose(hs(P), 1.05) < .002
+def nose_edge(h): return nose(h, 1.05)
+def blaze(h):
+    """The white line on the forehead, narrower toward the top."""
+    return np.maximum(np.abs(h[:, 1]) - np.interp(h[:, 2], [-.03, .02, .06, .090, .108], [.040, .0245, .0190, .0135, .001]), .05 - h[:, 0]) + .0018 * noise(h, 40, 7)
+def fine_detail(h):
+    """Where the mesh needs more triangles (0...1.5): the line under the nose, the edge of the blaze and the ears."""
+    q = ear_space(mir(h)); e, _ = ear(q); under = (1 - sm(.004, .010, np.abs(h[:, 1]))) * (h[:, 0] > MUZZLE_TIP) * (np.abs(h[:, 2] + .062) < .035)
+    return np.maximum(np.maximum(1.5 * under, 1.2 * (1 - sm(.007, .013, np.abs(blaze(h)))) * (h[:, 2] > -.01)), .7 * (1 - sm(.002, .010, np.abs(e))) * sm(.04, .07, q[:, 2]))
+def gloss(P): return .25 * is_nose(P) * sm(.0, .004, nostril(mir(hs(P)), 1.08))
 
 def hair_length(P):
-    """0...1 per point: long on the body and tail, short on the face and feet."""
-    h = hs(P); face = (1 - sm(-.03, .05, head(h) * HEAD - body(P)))
-    q = ear_space(mir(h)); e, _ = ear(q); ears = (1 - sm(.004, .020, e)) * sm(-.02, .03, q[:, 2])
-    return np.clip((.30 + .70 * sm(0.06, 0.20, P[:, 2])) * (1 - .72 * face) + .45 * ears * face, 0, 1)
+    """How strongly the shader draws the combed hair, per point: most on the neck, chest and bottom, little on the face and feet."""
+    h = hs(P); face = 1 - sm(-.03, .05, head(h) * HEAD - body(P)); e, _ = ear(ear_space(mir(h))); ears = 1 - sm(.004, .030, e)
+    long = .75 + .45 * sm(.18, .38, P[:, 0]) + .35 * sm(.36, .52, -P[:, 0])
+    return B["HAIR"] * long * (1 - .70 * face * (1 - .6 * ears)) * (.30 + .70 * sm(.10, .26, P[:, 2]))
 
 def body(p):
     m = mir(p)
@@ -191,7 +209,7 @@ def ear_space(m):
 def ear(q):
     """Leaf shape and the hollow inside it. z runs up the ear, y across, x to the front."""
     L = 0.178; t = np.clip(q[..., 2] / L, 0, 1)
-    w = 0.079 * B["EAR_WIDE"] * (1 - t**B["EAR_POINT"])**0.55 * (0.98 + 0.25 * t * (1 - t)) + 0.004; dp = 0.034 * (1 - 0.50 * t)
+    w = 0.079 * B["EAR_WIDE"] * (1 - t**B["EAR_POINT"])**0.55 * (0.98 + 0.25 * t * (1 - t)) + 0.004; dp = 0.034 * (1 - 0.50 * t) * np.sqrt(np.clip(1 - ((t - .80) / .20)**2 * (t > .80), .02, 1))      # thin, round tip
     if B.get("EAR_DROP"): w = w * (.50 + .50 * sm(-.05, .42, t))                                          # narrow where it joins the head
     x = q[..., 0] + 0.35 * q[..., 1]**2 / 0.08 * 0.5
     e = (np.sqrt((q[..., 1] / w)**2 + (x / dp)**2) - 1) * np.minimum(w, dp) * 0.9
@@ -201,22 +219,34 @@ def ear(q):
 
 def smile_z(p): return -0.092 + 4.2 * np.maximum(np.abs(p[..., 1]) - 0.018, 0)**1.75
 def mouth(p):
-    """(distance to the open mouth, how far in front of the mouth corners, height above its middle)"""
-    xr = p[..., 0] - MOUTH_BACK
-    op = LIPS * sm(-0.006, 0.020, xr) * np.sqrt(np.maximum(1 - (p[..., 1] / MOUTH_WIDE)**2, 0))
-    mid = p[..., 2] - smile_z(p) + op * 0.5
+    """(distance to the open mouth, how far in front of the mouth corners, height above its middle).
+    Two soft curves that meet in a small peak under the nose."""
+    xr = p[..., 0] - MOUTH_BACK; y = np.abs(p[..., 1])
+    op = LIPS * sm(-0.006, 0.020, xr) * np.maximum(1 - (y / MOUTH_WIDE)**4, 0)**.4
+    bow = (.0036 * np.exp(-(y / .014)**2) - .0010 * np.exp(-((y - .036) / .018)**2)) * sm(.125, .165, p[..., 0])
+    mid = p[..., 2] - smile_z(p) - bow + op * 0.5
     return np.abs(mid) - op * 0.5, xr, mid
 
 GAZE = np.array([1, .46, .06]) / np.linalg.norm([1, .46, .06])
 GAZE_SIDE = np.cross([0, 0, 1], GAZE); GAZE_SIDE /= np.linalg.norm(GAZE_SIDE)
 GAZE_UP = np.cross(GAZE, GAZE_SIDE)
+def lid_size(up, side):
+    """Radius of a lid along its height (`up` in degrees, the edge is at -50). Its middle stands a little
+    outside the rim, so a shut eye shows no ring; the edge stays low, so an open lid hides under the brow."""
+    return (.0362 if side > 0 else .0368) + .0018 * sm(-44, -32, up) * (1 - sm(20, 50, up))
 def eye_opening(m):
     q = (m - A(*EYE_AT)) / F(EYES)
     a, u = q @ A(*GAZE), q @ A(*GAZE_SIDE); v = q @ A(*GAZE_UP) - B.get("EYE_TILT", 0.10) * u
-    k = np.maximum(1 - (u / 0.0290)**2, -1.5)
+    k = 1 - (u / 0.0306)**2; k = np.where(k > 0, np.abs(k)**.70, np.maximum(k, -1.5))                    # soft almond
     return np.maximum(v - LID_UP * k, -LID_LOW * k - v) * 0.75 * F(EYES), a * F(EYES)
 
-def head(p, cut_mouth=True):
+def nostril(m, grow=1.0): c, r = NOSE_AT, NOSE_R; return ell(m, (c[0] + r[0] * .90, r[1] * .50, c[2] - r[2] * .12), [v * grow for v in (r[0] * .42, r[1] * .23, r[2] * .24)])
+def nose(h, grow=1.0):
+    """A rounded triangle, wider at the top, with two nostrils."""
+    c, r = NOSE_AT, NOSE_R; q = h.copy(); q[..., 1] = q[..., 1] * (1 - .20 * np.clip((h[..., 2] - c[2]) / r[2], -1, 1)); d = ell(q, c, [v * grow for v in r])
+    return d if grow != 1.0 else ss(d, nostril(mir(h)), .004)
+
+def head(p, cut_mouth=True, cut_eyes=True):
     m = mir(p)
     d = ell(p, (-0.015, 0, -0.002), (0.160, 0.172, 0.112))                             # flat wide skull
     d = su(d, ell(m, (0.045, 0.050, 0.030), (0.090, 0.066, 0.062)), 0.05)              # forehead
@@ -227,9 +257,10 @@ def head(p, cut_mouth=True):
     e, s = ear(ear_space(m))
     d = ss(su(d, e * F(EARS), 0.04), s * F(EARS), 0.014)
     d = su(d, ln(m - A(*EYE_AT)) - 0.0362 * EYES, 0.020)                               # eyelids
-    o, a = eye_opening(m); d = ss(d, np.maximum(o, -a), 0.004)
+    if cut_eyes: o, a = eye_opening(m); d = ss(d, np.maximum(o, -a), 0.002)
     d = su(d, cap(p, (0.030, 0, -0.108), (MUZZLE_TIP - 0.016, 0, -0.096), 0.062, 0.036, flat=0.68), 0.045)   # lower jaw, reaches under the nose
     d = su(d, ell(p, (0.010, 0, -0.105), (0.120, 0.120, 0.058)), 0.080)                 # full throat, no folds
+    d = su(d, nose(p), .006)
     if not cut_mouth: return d
     g, xr, _ = mouth(p)
     d = ss(d, np.maximum(np.maximum(g, -xr * 0.6), np.abs(p[..., 1]) - MOUTH_WIDE), 0.004)
@@ -238,15 +269,16 @@ def head(p, cut_mouth=True):
 def skin(p):
     d = su(body(p), head(hs(p)) * F(HEAD), 0.045)
     if B.get("FUR"): return d + strands(p)
-    return d + 0.0022 * noise(p * A(0.45, 1, 1), 60, 1)                                # a hint of fur
+    far = sm(.0, .10, head(hs(p)) * HEAD); return d + 0.0014 * far * noise(p * A(0.45, 1, 1), 44, 1)       # a hint of uneven fur, not on the face
 
 def tongue(p):
-    q = hs(p); zl = lambda x: -0.101
-    a, b = 0.100, MUZZLE_TIP + 0.012; y = q[..., 1]; f = q.copy(); f[..., 1] = y * .42
-    t = cap(f, (a, 0, zl(a) + .016), (b - .025, 0, zl(b) + .016), .012, .0145)
-    t = su(t, cap(f, (b - .025, 0, zl(b) + .016), (b + .014, 0, zl(b) + .004), .0145, .0150), .014)
-    t = su(t, ell(q, (b + .019, 0, zl(b) - .022), (.0135, .038, .044), ry=-6), .014)
-    return (t + 0.0030 * np.exp(-(y / .006)**2) * sm(zl(b) - .058, zl(b) - .035, q[..., 2])) * F(HEAD)
+    """One smooth strip that lies on the lower jaw, bends over the lip and ends in a half circle."""
+    q = hs(p); b = MUZZLE_TIP + 0.012; end = -0.140; w = q * A(1, .24, 1)
+    drop = np.clip((end + .036 - q[..., 2]) / .036, 0, .97) * (q[..., 0] > b - .01); w[..., 1] /= np.sqrt(1 - drop**2)
+    P_ = smoothline([(.092, 0, -.088), (b - .045, 0, -.086), (b - .012, 0, -.083), (b + .008, 0, -.083), (b + .021, 0, -.092), (b + .026, 0, -.112), (b + .025, 0, end + .0085)], 4); t = None
+    for u, v in zip(P_, P_[1:]): c = cap(w, u, v, .0088, .0088); t = c if t is None else su(t, c, .0015)
+    return (t + .0030 * np.exp(-(q[..., 1] / .007)**2) * sm(-.134, -.106, q[..., 2])) * F(HEAD)
+TONGUE_BOX = (from_head(MUZZLE_TIP, 0, -.12), (-.13, -.07, -.09), (.09, .07, .10))
 
 
 # --- Paint (linear RGB per point)
@@ -256,92 +288,45 @@ def lin(h):
 
 def face_lines(c, h, hm, dark):
     mix = lambda c, to, w: c * (1 - w[:, None]) + to * w[:, None]
-    o, a = eye_opening(hm); below = sm(.004, -.006, (hm - A(*EYE_AT)) @ A(*GAZE_UP))
-    c = mix(c, dark, (1 - sm(.0008, .0050, o)) * (a > 0) * (ln(hm - A(*EYE_AT)) < .05) * (.75 - .55 * below))
-    g, xr, _ = mouth(h); ends = sm(-.004, .030, xr) * (1 - sm(MOUTH_WIDE - .012, MOUTH_WIDE + .002, np.abs(h[:, 1])))
-    c = mix(c, lin(LIP), (1 - sm(.0005, .0035, g)) * ends)
-    deep = -head(h, cut_mouth=False); near = (xr > -.02) * (np.abs(h[:, 1]) < MOUTH_WIDE + .006); c = mix(c, lin(LIP), sm(.0002, .0014, deep) * (g < .012) * near)
-    c = mix(c, lin(LIP), (1 - sm(.0030, .0065, g)) * sm(.055, .075, np.abs(h[:, 1])) * near * sm(-.014, -.004, xr))          # corners
-    c = mix(c, lin(MOUTH), sm(.003, .010, deep) * (g < .012) * near)      # inside the mouth
-    return c
+    o, a = eye_opening(hm); at_eye = (a > 0) * (ln(hm - A(*EYE_AT)) < .05); c = mix(c, lin(B["DEEP_COAT"]), .35 * (1 - sm(.0005, .0045, o)) * at_eye); c = mix(c, dark, (1 - sm(-.0026, .0002, o)) * at_eye)
+    g, xr, mid = mouth(h); y = np.abs(h[:, 1]); near = (xr > -.02) * (y < MOUTH_WIDE + .006); deep = inside(h)
+    c = mix(c, lin(LIP), (1 - sm(.0006, .0036, g)) * sm(-.010, .012, xr) * (1 - sm(MOUTH_WIDE - .002, MOUTH_WIDE + .006, y)))
+    c = mix(c, lin(LIP), .75 * (1 - sm(.0008, .0036, y)) * (h[:, 0] > MUZZLE_TIP) * (h[:, 2] < NOSE_AT[2]) * sm(.012, .026, mid) * (deep < .003))      # a short line under the nose, fading toward the lips
+    c = mix(c, lin(LIP), sm(.0010, .0032, deep)); c = mix(c, lin(MOUTH), sm(.0045, .010, deep)); c = mix(c, lin(DEEP_MOUTH), sm(.010, .034, deep))
+    c = mix(c, lin(NOSE_COLOR), 1 - sm(-.001, .0035, nose(h, 1.05)))
+    return mix(c, lin("0B0808"), 1 - sm(.0, .004, nostril(hm, 1.08)))
 
-def paint(P): return PAINTS[B["PAINT"]](P)
+def streaks(P, seed, lean=(-.42, -.90), across=80, along=9):
+    """Soft tone changes that run the way the hair lies, about -1...1."""
+    a, b = lean; q = np.stack([(P[:, 0] * a + P[:, 2] * b) * along, (P[:, 0] * -b + P[:, 2] * a) * across, np.abs(P[:, 1]) * across * .8], -1).astype(F); r = np.random.RandomState(seed); o = 0
+    for k in range(9): o = o + np.sin(q @ A(*(r.normal(size=3) * (.6 + .12 * k))) + r.uniform(0, 6.3))
+    return np.clip(o / 4.2, -1, 1)
 
-def paint_corgi(P):
-    coat, light, white, dark = lin(COAT), lin(LIGHT), lin(WHITE), lin(DARK)
-    m = mir(P); h = hs(P); hm = mir(h); Z, BL = DROP, SHORT
-    nz = noise(P, 22, 3) * 0.010
-    mask = lambda d, s=.022: 1 - sm(-s, s, d + nz)
+def paint(P, eyes=True):
+    """Red back fading to cream flanks, white collar, chest, socks, bottom, muzzle and blaze."""
+    coat, light, deep, white, dark = lin(COAT), lin(LIGHT), lin(B["DEEP_COAT"]), lin(WHITE), lin(DARK)
+    m = mir(P); h = hs(P); hm = mir(h); Z, BL = DROP, SHORT; x, z = P[:, 0], P[:, 2]
+    on_top = sm(.50, .62, z); st = streaks(P, 4) * (1 - on_top) + .6 * streaks(P, 5, (-1, -.10), 70, 6) * on_top; fine = streaks(P, 6, (-.25, -.97)); rough = noise(P, 22, 3) * .010 + .013 * fine                # uneven edges that follow the hair
+    mask = lambda d, s=.020: 1 - sm(-s, s, d + rough)
     mix = lambda c, to, w: c * (1 - w[:, None]) + to * w[:, None]
     in_head = 1 - sm(-.03, .03, head(h) * HEAD - body(P))
-    # body: darker back, lighter flanks, white collar, socks, belly and pants
-    up = sm(0.40 + Z, 0.66 + Z, P[:, 2]); b = mix(np.tile(light, (len(P), 1)), coat, up)
-    b = b * (1 - 0.18 * sm(0.60 + Z, 0.70 + Z, P[:, 2])[:, None])
-    collar = ss(0.315 - (P[:, 0] + 0.42 * (P[:, 2] - Z - 0.50)), -((P[:, 2] - Z - 0.615) - 1.25 * (P[:, 0] - 0.30)), 0.10)
-    b = mix(b, white, np.maximum.reduce([
-        mask(ell(P, (0.43, 0, 0.50 + Z), (0.19, 0.175, 0.34), ry=-20)), mask(P[:, 2] - (0.215 + Z * .7)),
-        mask(ell(P, (-0.05, 0, 0.27 + Z), (0.62, 0.125, 0.09))), mask(ell(m, (-0.60 - BL, 0.045, 0.40 + Z), (0.10, 0.095, 0.15))),
-        mask(collar)]))
-    # head: white muzzle, blaze and cheeks, brow spots, pink ears
-    c = mix(np.tile(coat, (len(P), 1)), light, sm(-.02, -.13, h[:, 2]))
-    c = mix(c, white, np.maximum.reduce([
-        mask(ell(h, (0.160, 0, -0.145), (0.150, 0.110, 0.075)), .016), mask(ell(h, (0.245, 0, -0.080), (0.165, 0.108, 0.078)), .016),
-        mask(ell(h, (0.150, 0, 0.070), (0.085, 0.024, 0.120)), .012), mask(ell(hm, (0.085, 0.090, -0.112), (0.135, 0.095, 0.068)), .02)]))
-    c = mix(c, white, 0.42 * mask(ell(hm, (0.122, 0.060, 0.070), (0.05, 0.021, 0.013), rx=4), .008))
-    q = ear_space(hm); e, s = ear(q)
-    c = mix(c, lin(PINK) * .55 + white * .45, (1 - sm(-.004, .012, s)) * sm(.000, .022, q[:, 2]) * (q[:, 0] > -0.004) * (1 - sm(.003, .014, e)))
-    c = face_lines(c, h, hm, dark)
-    return mix(b, c, in_head)
-
-
-def paint_black_tan(P):
-    """A real black and tan Shiba (from the owner's photos): black almost everywhere. Light color
-    only on the sides of the muzzle, the edge of the cheeks, the throat, two patches on the chest,
-    and the lower legs, which are tan."""
-    black, soft, cream, tan, dark = lin(COAT), lin(LIGHT), lin(WHITE), lin(B["TAN"]), lin(DARK)
-    m = mir(P); h = hs(P); hm = mir(h); Z, BL, G = DROP, SHORT, GIRTH; nz = noise(P, 24, 3) * 0.008
-    mix = lambda c, to, w: c * (1 - w[:, None]) + to * w[:, None]
-    into = lambda d, s: 1 - sm(-s, s, d + nz)
-    in_head = 1 - sm(-.03, .03, head(h) * HEAD - body(P)); base = np.tile(black, (len(P), 1))
     # body
-    b = mix(np.tile(soft, (len(P), 1)), black, sm(0.36 + Z, 0.60 + Z, P[:, 2]))
-    front = P[:, 0] > 0; inner = (0.110 * G - m[:, 1])                                    # inside of the legs is lighter higher up
-    leg = P[:, 2] - np.where(front, 0.175 + .35 * TALL + 1.3 * np.maximum(inner, 0), 0.115 + .4 * TALL + 1.6 * np.maximum(inner, 0) + .5 * np.maximum(P[:, 0] + .40, 0))
-    leg = np.where((P[:, 2] < 0.30 + Z) & (np.minimum(front_leg(m), back_leg(m)) < trunk(P) + .012), leg, 9); b = mix(b, tan, into(leg, .030)); b = mix(b, cream, .55 * into(P[:, 2] - 0.055, .035))
-    patch = ell(m, (0.425, 0.078, 0.435 + Z), (0.080, 0.050, 0.030), rx=-24); b = mix(b, tan, into(patch - .010, .018)); b = mix(b, cream, .8 * into(patch, .014))
-    under = ell(m, (-0.560 - BL, 0.030, 0.40 + Z), (0.07, 0.050, 0.110)); b = mix(b, tan, .9 * into(under, .022))
-    curl = np.hypot(P[:, 0] - CURL_AT[0], P[:, 2] - CURL_AT[1]); inside = np.where(tail(P) < 0.02, np.maximum(curl - 0.078, 0.060 - trunk(P)), 9)
-    b = mix(b, tan, .9 * into(inside - .014, .020)); b = mix(b, cream, .8 * into(inside, .016))
-    bib = ell(P, (0.440, 0, 0.640 + Z), (0.120, 0.082, 0.085), ry=-35); b = mix(b, tan, into(bib - .010, .020)); b = mix(b, cream, .85 * into(bib, .018))
+    b = mix(np.tile(light, (len(P), 1)), coat, sm(.36 + Z, .66 + Z, z + .022 * st)); b = mix(b, deep, .42 * sm(.58 + Z, .74 + Z, z + .025 * st))
+    b = mix(b, deep, .07 * np.maximum(st, 0)); b = mix(b, white, .06 * np.maximum(-st, 0))
+    collar = ss(0.315 - (x + 0.42 * (z - Z - 0.50)), -((z - Z - 0.615) - 1.25 * (x - 0.30)), 0.10)
+    parts = [ell(P, (0.43, 0, 0.50 + Z), (0.19, 0.175, 0.34), ry=-20), z - (0.215 + Z * .7) - .10 * np.maximum(.10 - m[:, 1], 0), ell(P, (-0.05, 0, 0.27 + Z), (0.62, 0.125, 0.09)), collar,
+             ell(m, (-0.60 - BL, 0.045, 0.39 + Z), (0.10, 0.100, 0.165))]
+    d = np.minimum.reduce(parts); b = mix(b, light, .55 * mask(d - .022, .030)); b = mix(b, white, mask(d)); b = mix(b, light, .13 * np.maximum(fine, 0) * mask(d))
     # head
-    # One light band runs from the muzzle under the black mask to the edge of the cheeks, where it climbs a little.
-    y = hm[:, 1]; top = -0.062 + 0.050 * sm(0.112, 0.160, y) + 0.026 * sm(0.115, 0.165, h[:, 0]) * sm(0.016, 0.040, y)
-    band = ss(h[:, 2] - top, (h[:, 0] + 0.004 - .55 * (h[:, 2] + 0.10)) * .8, 0.07)          # rounded toward the ear
-    muzzle = np.maximum(ell(hm, (0.170, 0.050, -0.050), (0.075, 0.044, 0.046)), 0.021 - y - 3 * np.maximum(-h[:, 2] - .012, 0))
-    light = np.minimum(band, muzzle); c = mix(base, tan, into(light, .012))
-    c = mix(c, cream, .92 * into(np.minimum(h[:, 2] - top + .036, ell(h, (0.195, 0, -0.082), (0.075, 0.070, 0.026))), .020) * into(light, .012))
-    c = mix(c, lin("DBA868"), .95 * (1 - sm(-.005, .005, ell(hm, (0.120, 0.050, 0.062), (0.05, 0.0165, 0.0125), rx=14))))
-    q = ear_space(hm); e, s = ear(q)
-    c = mix(c, lin("CFA07C"), (1 - sm(-.004, .012, s)) * sm(.000, .022, q[:, 2]) * (q[:, 0] > -0.004) * (1 - sm(.003, .014, e)))
-    return mix(b, face_lines(c, h, hm, dark), in_head)
-
-def paint_golden(P):
-    """Warm gold, deeper on the back and ears, pale on the chest, belly, tail and leg feathers."""
-    coat, light, deep, cream, dark = lin(COAT), lin(LIGHT), lin(B["DEEP_COAT"]), lin(WHITE), lin(DARK)
-    m = mir(P); h = hs(P); hm = mir(h); Z, G = DROP, GIRTH; nz = noise(P, 14, 3)
-    mix = lambda c, to, w: c * (1 - w[:, None]) + to * w[:, None]
-    in_head = 1 - sm(-.03, .03, head(h) * HEAD - body(P));
-    up = sm(0.34 + Z, 0.66 + Z, P[:, 2] + .03 * nz); b = mix(np.tile(light, (len(P), 1)), coat, up); b = mix(b, deep, .35 * sm(0.60 + Z, 0.74 + Z, P[:, 2]))
-    front = 1 - sm(-.03, .05, ell(P, (0.43, 0, 0.46 + Z), (0.15, 0.150, 0.26), ry=-16) + .02 * nz); b = mix(b, cream, .75 * front)
-    f = 1 - sm(-.010, .030, feathers(P, m) - trunk(P)); b = mix(b, cream, .55 * f * (P[:, 2] < 0.42 + Z))
-    t = 1 - sm(-.02, .03, tail(P)); line = np.interp(-P[:, 0], -PLUME[:, 0], PLUME[:, 1]); b = mix(b, cream, .70 * t * (1 - sm(-.05, .02, P[:, 2] - line)) * (P[:, 0] < PLUME[0][0]))
-    b = mix(b, light, .6 * (1 - sm(0.03, 0.12, P[:, 2])))
-    c = np.tile(coat, (len(P), 1)); c = mix(c, light, .75 * (1 - sm(-.020, .030, ell(h, (0.200, 0, -0.050), (0.120, 0.090, 0.070)))))
-    c = mix(c, light, .60 * (1 - sm(-.02, .04, ell(hm, (0.060, 0.080, -0.120), (0.140, 0.090, 0.060))))); c = mix(c, light, .45 * (1 - sm(-.01, .02, ell(hm, (0.120, 0.050, 0.060), (0.05, 0.030, 0.018)))))
-    q = ear_space(hm); e, _ = ear(q); ear_ = (1 - sm(.004, .020, e)) * sm(-.02, .03, q[:, 2]); c = mix(c, deep, .75 * ear_)
-    return mix(b, face_lines(c, h, hm, dark), in_head)
-
-PAINTS = dict(corgi=paint_corgi, black_tan=paint_black_tan, golden=paint_golden)
+    hr = streaks(h, 8, (-.80, -.60), 60, 8); rough = noise(P, 26, 5) * .004 + .003 * hr
+    c = mix(np.tile(coat, (len(P), 1)), light, .85 * sm(.00, -.12, h[:, 2])); c = mix(c, deep, .22 * sm(.03, .11, h[:, 2]) + .10 * np.maximum(hr, 0)); c = mix(c, light, .08 * np.maximum(-hr, 0))
+    d = np.minimum.reduce([ell(h, (0.160, 0, -0.145), (0.150, 0.110, 0.075)), ell(h, (0.245, 0, -0.080), (0.165, 0.108, 0.078)), ell(hm, (0.085, 0.090, -0.112), (0.135, 0.095, 0.068))])
+    c = mix(c, light, .60 * mask(d - .016, .022)); c = mix(c, white, np.maximum(mask(d, .015), 1 - sm(-.009, .009, blaze(h))))
+    c = mix(c, light, .22 * (1 - sm(.030, .060, ln(hm - A(*EYE_AT)))))                                                  # a little lighter around the eyes
+    c = mix(c, light, 0.50 * mask(ell(hm, (0.122, 0.060, 0.066), (0.05, 0.020, 0.012), rx=8), .010))                     # faint brows
+    q = ear_space(hm); e, s = ear(q); on = 1 - sm(.003, .014, e); c = mix(c, deep, .30 * on * sm(.03, .15, q[:, 2]))
+    hollow = (1 - sm(-.006, .012, s)) * sm(.000, .030, q[:, 2]) * (q[:, 0] > -0.004) * on; c = mix(c, lin(PINK) * .50 + white * .50, hollow); c = mix(c, white, .45 * hollow * np.clip(1 - q[:, 2] / .07 + .4 * hr, 0, 1))
+    return mix(b, face_lines(c, h, hm, dark) if eyes else c, in_head)
 
 # --- Bones: name -> (parent, position). All back leg bones hang from the hips, so one can be
 # squashed without squashing the next (the app passes sizes on from parent to child).
@@ -407,7 +392,7 @@ def face_weights(P, W):
     w = sm(0.000, 0.060, q[:, 2]) * (1 - (sm(0.004, 0.014, e) if B.get("EAR_DROP") else sm(0.010, 0.030, e)))
     for n, s in (("L", 1), ("R", -1)): W[:, at(f"Ear.{n}")] = H * w * (h[:, 1] * s > 0)
     _, xr, mid = mouth(h)
-    side = 1 - sm(0.070, 0.105, np.abs(h[:, 1])); front = sm(0.030, 0.105, h[:, 0])
+    side = 1 - sm(0.058, 0.090, np.abs(h[:, 1])); front = sm(0.085, 0.135, h[:, 0])
     j = (mid < 0) * side * front * (h[:, 2] < -0.04)
     W[:, at("Jaw")] = H * j
     W[:, at("Head")] = H - W[:, at("Ear.L")] - W[:, at("Ear.R")] - W[:, at("Jaw")]
