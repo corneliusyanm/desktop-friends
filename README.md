@@ -1,6 +1,6 @@
 # Desktop Friends
 
-![A Shiba, a Golden Retriever and a Corgi](docs/dogs.png)
+![A Shiba, a Golden Retriever and a Corgi, two poses each](docs/dogs.png)
 
 Three 3D dogs that live at the bottom of your Mac's screen. They nap, walk around, and stare at you when you open distracting sites.
 
