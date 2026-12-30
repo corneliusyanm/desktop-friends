@@ -68,6 +68,9 @@ class Pose:
             low_edge = min(low_edge, top_edge + 9); top, low = top_edge + 50, 50 - low_edge
             self.rot[N[f"LidTop.{s}"]] = R(axis, -top); self.rot[N[f"LidLow.{s}"]] = R(axis, low)
             if hasattr(S, "level"): v = 1 + .14 * min(max(blink, joy), 1); self.scale(f"LidTop.{s}", v, v, v); self.scale(f"LidLow.{s}", v, v, v)      # closed lids cover the rim of the eye
+            if f"Rim.{s}" in N: v = 1 - .16 * ease(1.6 * max(blink, joy)); self.scale(f"Rim.{s}", v, v, v)      # the dark rim sinks away under shut lids
+            if f"Plug.{s}" in N: v = .33 + .67 * ease((max(blink, joy) - .72) / .2); self.scale(f"Plug.{s}", v, v, v)      # fur fills the socket once it is shut
+            if f"Lash.{s}" in N: v = .33 + .67 * ease((blink * (1 - joy) - .72) / .2); self.scale(f"Lash.{s}", v, v, v)      # happy eyes have the lids' own arch instead
             self.turn(f"Ear.{s}", pitch=-ears * 12, roll=-k * ears * 5)
         self.turn("Head", roll=tilt)
 

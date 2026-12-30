@@ -26,7 +26,7 @@ IRIS, PUPIL, NOSE_COLOR, TONGUE = B.get("IRIS", "3A2013"), "080404", "2A1F1D", "
 
 HEAD_AT = np.array([B["HEAD_X"], 0, B["HEAD_Z"] + DROP], F)
 EYE_AT = (0.117, 0.069, 0.020)
-LID_UP, LID_LOW = 0.0242, 0.0188
+LID_UP, LID_LOW = 0.0228, 0.0186
 MOUTH_BACK, MOUTH_WIDE = 0.092, 0.088
 MUZZLE_TIP = 0.150 + 0.115 * MUZZLE
 NOSE_AT, NOSE_R = (MUZZLE_TIP + 0.026, 0, -0.022), tuple(v * NOSE_SIZE for v in (0.0232, 0.0370, 0.0259))
@@ -235,6 +235,8 @@ def lid_size(up, side):
     """Radius of a lid along its height (`up` in degrees, the edge is at -50). Its middle stands a little
     outside the rim, so a shut eye shows no ring; the edge stays low, so an open lid hides under the brow."""
     return (.0362 if side > 0 else .0368) + .0018 * sm(-44, -32, up) * (1 - sm(20, 50, up))
+EYE_TILT = B.get("EYE_TILT", .10)
+EYE_SHAPE = (0.0306, .70)              # half width of the opening, and how full its curve is
 def eye_opening(m):
     q = (m - A(*EYE_AT)) / F(EYES)
     a, u = q @ A(*GAZE), q @ A(*GAZE_SIDE); v = q @ A(*GAZE_UP) - B.get("EYE_TILT", 0.10) * u
@@ -289,7 +291,7 @@ def lin(h):
 
 def face_lines(c, h, hm, dark):
     mix = lambda c, to, w: c * (1 - w[:, None]) + to * w[:, None]
-    o, a = eye_opening(hm); at_eye = (a > 0) * (ln(hm - A(*EYE_AT)) < .05); c = mix(c, lin(B["DEEP_COAT"]), .35 * (1 - sm(.0005, .0045, o)) * at_eye); c = mix(c, dark, (1 - sm(-.0026, .0002, o)) * at_eye)
+    o, a = eye_opening(hm); at_eye = (a > 0) * (ln(hm - A(*EYE_AT)) < .05); c = mix(c, lin(B["DEEP_COAT"]), .35 * (1 - sm(.0005, .0045, o)) * at_eye); c = mix(c, dark, sm(-.0004, .0008, -head(h, cut_mouth=False, cut_eyes=False)) * at_eye * (1 - sm(.0000, .0012, o)))
     g, xr, mid = mouth(h); y = np.abs(h[:, 1]); near = (xr > -.02) * (y < MOUTH_WIDE + .006); deep = inside(h)
     c = mix(c, lin(LIP), (1 - sm(.0006, .0036, g)) * sm(-.010, .012, xr) * (1 - sm(MOUTH_WIDE - .002, MOUTH_WIDE + .006, y)))
     c = mix(c, lin(LIP), .75 * (1 - sm(.0008, .0036, y)) * (h[:, 0] > MUZZLE_TIP) * (h[:, 2] < NOSE_AT[2]) * sm(.012, .026, mid) * (deep < .003))      # a short line under the nose, fading toward the lips
@@ -349,6 +351,7 @@ BONES = {
     **{f"Ear.{n}": ("Head", _h(*_side(EAR_AT, s))) for n, s in (("L", 1), ("R", -1))},
     **{f"LidTop.{n}": ("Head", _h(*_side(EYE_AT, s))) for n, s in (("L", 1), ("R", -1))},
     **{f"LidLow.{n}": ("Head", _h(*_side(EYE_AT, s))) for n, s in (("L", 1), ("R", -1))},
+    **({f"Rim.{n}": ("Head", _h(*_side(EYE_AT, s))) for n, s in (("L", 1), ("R", -1))} if "IRIS_LIGHT" in B else {}),
     "Tail": ("Hips", TAIL_ROOT), **({"Tail2": ("Tail", (PLUME[2][0], 0, PLUME[2][1]))} if B["TAIL"] == "plume" else {}), **_leg(1), **_leg(-1),
 }
 NAMES = list(BONES); PARENTS = [NAMES.index(BONES[n][0]) if BONES[n][0] else -1 for n in NAMES]

@@ -97,19 +97,84 @@ def ball(center, radii, basis, color, gloss, bone, keep=None, rings=10, segs=16)
     col = color(d) if callable(color) else flat(len(d), color)
     parts.append(((S.HEAD_AT + level(p) * S.HEAD).astype(F), t, level(n), col, np.full(len(d), gloss), one(len(d), bone)))
 
+def eyeball(c, e, L):
+    """An iris that gets lighter toward the pupil and toward the bottom, a round pupil, a dark ring around it,
+    dark corners, and the shadow of the upper lid."""
+    size = S.B["PUPIL_SIZE"]
+    def color(d):
+        away = np.arccos(np.clip(d[:, 0], -1, 1)); mix = lambda c, to, w: c * (1 - w[:, None]) + S.lin(to) * w[:, None]
+        spokes = .10 * np.sin(np.arctan2(d[:, 2], d[:, 1]) * 11 + 1.3) * S.sm(size, size + .15, away)
+        col = mix(flat(len(d), S.B["IRIS"]), S.B["IRIS_LIGHT"], np.clip((1 - S.sm(size, .88, away)) * .60 + .55 * S.sm(.05, .60, -d[:, 2]) + spokes, 0, 1))
+        col = mix(col, S.B["LINER"], .90 * S.sm(.80, .98, away)); col = mix(col, S.PUPIL, 1 - S.sm(size - .05, size + .05, away))
+        return col * (1 - .55 * S.sm(.18, .58, d[:, 2]))[:, None]
+    ball(c, [.0315 * e] * 3, L, color, S.B["EYE_GLOSS"], "Head", rings=44, segs=36)
+
+def liner(c, e, B, bone):
+    """The dark rim of the lids as one clean band on the skin: thicker above, running into the inner corner."""
+    W, full = S.EYE_SHAPE; f = np.linspace(0, 2 * np.pi, 72, endpoint=False); s_, c_ = np.sin(f), np.cos(f)      # 0 = outer corner, pi = inner corner
+    lid = np.where(s_ > 0, S.LID_UP, S.LID_LOW); u = W * c_; v = np.sign(s_) * lid * np.abs(s_)**(2 * full) + S.EYE_TILT * u
+    n = np.stack([c_ / W, s_ / lid], 1); n /= np.linalg.norm(n, axis=1, keepdims=True); near = lambda at, w: np.exp(-((np.abs(f - at) if at else np.minimum(f, 2 * np.pi - f)) / w)**2)
+    wide = S.B["RIM_WIDTH"] * (np.where(s_ > 0, .0038, .0021) + .0026 * near(np.pi, .34) + .0004 * near(0, .30)); drop = -.0016 * near(np.pi, .30)
+    a = np.linspace(.075, .0, 90); rows, shade = [], []
+    for k, lift, dark in ((-.0024, None, 1), (-.0016, .0002, 1), (-.0004, .0009, 1), (.04, .0010, 1), (.12, .0014, 1), (.34, .0013, .85), (.65, .0009, .38), (1.0, .0002, 0)):      # solid at the rim, fading into the fur
+        o = (np.full(len(f), k) if lift is None else (k * wide if k >= 0 else np.full(len(f), k)))[:, None]; q = np.stack([u, v + (0 if lift is None else max(k, 0) * drop)], 1) + n * o
+        flat_ = (q[:, :1] * B[1] + q[:, 1:] * B[2]) * e
+        # on the skin: the first hit coming from outside
+        P_ = (c + flat_)[:, None] + a[None, :, None] * B[0]; hit = S.head(P_.reshape(-1, 3).astype(F), cut_mouth=False, cut_eyes=False).reshape(len(f), -1) < 0
+        i = np.argmax(hit, 1); depth = np.where(hit.any(1), a[i], .03 * e)
+        if lift is None: depth = np.sqrt(np.maximum(.0318**2 - (q**2).sum(1), .0)) * e              # down to the eyeball
+        at = c + flat_ + depth[:, None] * B[0]
+        if lift: at = at + normals(lambda x: S.head(x, cut_mouth=False, cut_eyes=False), at.astype(F)) * lift      # straight off the skin; toward the viewer it would slide along the steep nose
+        rows.append(at); shade.append(np.full(len(f), dark, float))
+    m = len(f); p = np.concatenate(rows); q = np.arange(m); r = (q + 1) % m; t = []
+    for k in range(len(rows) - 1): t += [np.stack([q + k * m, r + k * m, q + (k + 1) * m], 1), np.stack([r + k * m, r + (k + 1) * m, q + (k + 1) * m], 1)]
+    t = np.concatenate(t); x = p[t]; facing = np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]) @ B[0]; t = np.where((facing < 0)[:, None], t[:, [0, 2, 1]], t)
+    n_ = normals(lambda x: S.head(x, cut_mouth=False, cut_eyes=False), p.astype(F))
+    parts.append(((S.HEAD_AT + level(p) * S.HEAD).astype(F), t, level(n_), (lambda w, fur: fur * (1 - w) + S.lin(S.B["LINER"]) * w)(np.concatenate(shade)[:, None], S.paint((S.HEAD_AT + level(p) * S.HEAD).astype(F), eyes=False)), np.zeros(len(p)), one(len(p), bone)))
+
+def plug(c, e, B, bone):
+    """Fur that closes the socket while the eye is shut (it hides inside the eyeball otherwise). Needed where the
+    skin rises steeply next to the nose, so the lids alone leave a gap."""
+    W, full = S.EYE_SHAPE; f = np.linspace(0, 2 * np.pi, 48, endpoint=False); s_, c_ = np.sin(f), np.cos(f); u = W * c_; v = np.sign(s_) * np.where(s_ > 0, S.LID_UP, S.LID_LOW) * np.abs(s_)**(2 * full) + S.EYE_TILT * u
+    size = [0, .25, .5, .72, .9, 1.02, 1.14]; a = np.linspace(.085, .0, 120); rows = []
+    for k in size:
+        flat_ = (k * u[:, None] * B[1] + k * v[:, None] * B[2]) * e; P_ = (c + flat_)[:, None] + a[None, :, None] * B[0]
+        hit = S.head(P_.reshape(-1, 3).astype(F), cut_mouth=False, cut_eyes=False).reshape(len(f), -1) < 0; at = c + flat_ + np.where(hit.any(1), a[np.argmax(hit, 1)], .03 * e)[:, None] * B[0]
+        rows.append(at + normals(lambda x: S.head(x, cut_mouth=False, cut_eyes=False), at.astype(F)) * (.0009 if k < 1.1 else -.0004))
+    m = len(f); p = np.concatenate(rows); q = np.arange(m); r = (q + 1) % m
+    t = np.concatenate([np.stack(x, 1) for k in range(len(size) - 1) for x in ((q + k * m, q + (k + 1) * m, r + k * m), (r + k * m, q + (k + 1) * m, r + (k + 1) * m))])
+    x = p[t]; n_ = normals(lambda x: S.head(x, cut_mouth=False, cut_eyes=False), p.astype(F)); facing = (np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]) * n_[t[:, 0]]).sum(1); t = np.where((facing < 0)[:, None], t[:, [0, 2, 1]], t)
+    at = (S.HEAD_AT + level(p) * S.HEAD).astype(F); parts.append((at, t, level(n_), S.paint(at, eyes=False), np.zeros(len(p)), one(len(p), bone)))
+
+def lash_line(c, e, B, bone):
+    """The soft curve of an eye shut in a blink or in sleep, thin at both ends."""
+    W = S.EYE_SHAPE[0]; u = np.linspace(-1.02, .98, 26); arch = np.maximum(1 - u**2, 0); mid = -.0095 * arch**.8 + S.EYE_TILT * u * W; half = .0004 + .0013 * arch**.6; a = np.linspace(.085, .0, 120); rows = []
+    for k in (-1.0, 0.0, 1.0):
+        flat_ = ((u * W)[:, None] * B[1] + (mid + k * half)[:, None] * B[2]) * e; P_ = (c + flat_)[:, None] + a[None, :, None] * B[0]
+        hit = S.head(P_.reshape(-1, 3).astype(F), cut_mouth=False, cut_eyes=False).reshape(len(u), -1) < 0; at = c + flat_ + np.where(hit.any(1), a[np.argmax(hit, 1)], .03 * e)[:, None] * B[0]
+        rows.append(at + normals(lambda x: S.head(x, cut_mouth=False, cut_eyes=False), at.astype(F)) * (.0028 if k == 0 else .0022))
+    m = len(u); p = np.concatenate(rows); q = np.arange(m - 1); t = np.concatenate([np.stack(x, 1) for k in (0, 1) for x in ((q + k * m, q + 1 + k * m, q + (k + 1) * m), (q + 1 + k * m, q + 1 + (k + 1) * m, q + (k + 1) * m))])
+    x = p[t]; n_ = normals(lambda x: S.head(x, cut_mouth=False, cut_eyes=False), p.astype(F)); facing = (np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]) * n_[t[:, 0]]).sum(1); t = np.where((facing < 0)[:, None], t[:, [0, 2, 1]], t)
+    parts.append(((S.HEAD_AT + level(p) * S.HEAD).astype(F), t, level(n_), flat(len(p), S.B["LASH"]), np.zeros(len(p)), one(len(p), bone)))
+
 lid_size = getattr(S, "lid_size", lambda up, side: .0342 if side > 0 else .0349)
 for name, s in (("L", 1), ("R", -1)):
     M = np.array([1, s, 1]); c = np.array(S.EYE_AT) * M; e = S.EYES
     B = np.array([S.GAZE, S.GAZE_SIDE, S.GAZE_UP]) * M; B[1] *= s      # forward, left, up
-    look = np.array([1, .30 * s, .03]); look /= np.linalg.norm(look)
+    fine = "IRIS_LIGHT" in S.B                          # the Golden and the Corgi; the Shiba keeps its plain dark eyes
+    look = np.array([1, (.34 if fine else .30) * s, .05 if fine else .03]); look /= np.linalg.norm(look)
     side = np.cross([0, 0, 1], look); side /= np.linalg.norm(side); L = np.array([look, side, np.cross(look, side)])
-    ball(c, [.0315 * e] * 3, L, S.IRIS, S.B.get("EYE_GLOSS", .9), "Head")
-    ball(c + L[0] * .0008, [.0318 * e, .0215 * e, .0215 * e], L, S.PUPIL, S.B.get("EYE_GLOSS", .9), "Head")
+    if fine: eyeball(c, e, L); liner(c, e, B * np.array([[1], [s], [1]]), f"Rim.{name}")      # its side axis points outward on both eyes
+    if f"Plug.{name}" in S.NAMES: Bo = B * np.array([[1], [s], [1]]); plug(c, e, Bo, f"Plug.{name}"); lash_line(c, e, Bo, f"Lash.{name}")
+    else:
+        ball(c, [.0315 * e] * 3, L, S.IRIS, S.B.get("EYE_GLOSS", .9), "Head")
+        ball(c + L[0] * .0008, [.0318 * e, .0215 * e, .0215 * e], L, S.PUPIL, S.B.get("EYE_GLOSS", .9), "Head")
     for off, r in S.B.get("GLINTS", (((-.0095, .0105), .0072), ((.0085, -.0095), .0036))):  # painted shine
         f = np.sqrt(.0318**2 - off[0]**2 - off[1]**2)
         out_ = L[0] * f + L[1] * off[0] + L[2] * off[1]; up = np.cross(out_, L[1]); up /= np.linalg.norm(up)
         flatly = np.array([out_ / np.linalg.norm(out_), np.cross(up, out_ / np.linalg.norm(out_)), up])        # lies on the eye
-        ball(c + out_ * e * .985, [.0012, r * e, r * e], flatly, "FFFFFF", 2.0, "Head", rings=4, segs=10)
+        if fine: ball(c + out_ * e * .990, [.0004, r * e * .85, r * e * 1.1], flatly, "FFFDF8" if r > .003 else "C9A886", 1.6 if r > .003 else .3, "Head", rings=6, segs=18)      # flat, a little taller than wide
+        else: ball(c + out_ * e * .985, [.0012, r * e, r * e], flatly, "FFFFFF", 2.0, "Head", rings=4, segs=10)
     # Lids: shells that turn around the eye's side axis. Built closed; motion.py opens them.
     # Made as a grid whose first row is the lid's edge, so the closed eye is one clean curve.
     for bone, sg in (("LidTop", 1), ("LidLow", -1)):

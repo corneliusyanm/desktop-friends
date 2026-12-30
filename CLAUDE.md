@@ -207,6 +207,11 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
 - Skin rules that stopped tearing: left and right legs never touch (a gap in `legs`), trunk skin never follows the
   lower leg bones, the belly tucks in when sitting (`SIT_BELLY`), and the curl keeps the elbows in (`CURL_PAWS`).
 - To try a look without touching the app: `make dog-shiba MODELS=<relative folder>` and `DF_RESOURCES`.
+- Eyes of the Golden and the Corgi (2026-12-30, `IRIS_LIGHT` in their settings turns this on; the Shiba keeps plain dark
+  eyes): `eyeball` in `mesh.py` paints iris, round pupil, dark ring and lid shadow; `liner` is the dark rim, a band on the
+  skin that fades into the fur (`RIM_WIDTH`; too strong looks like makeup). The rim has its own bone (`Rim`) and sinks
+  away when the eye shuts. The Golden also has `Plug` (fur that fills the socket when shut) and `Lash` (the line of a
+  sleeping eye), because its fur is too steep next to the nose for the lids. The side axis must point outward on both eyes.
 - Face bones: `Jaw`, `Tongue1/2`, `LidTop`, `LidLow` per eye (blink closes the top lid, a happy
   squint raises the low one, `joy` closes the eyes in an upward curve), `Ear.L/R`. Color is painted per vertex, alpha is gloss (eyes, nose).
 - Model format is now DFM2: 56 bytes per vertex, the last 4 are painted color and gloss.
@@ -220,7 +225,7 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   are added.
 - Live check with the rebuilt Shiba and Golden plus the Corgi, laptop and 5120 px monitor: 211 to 212 MB, 1.8% CPU
   idle, 2.8% walking. The dogs before them measured 206 to 211 MB in the same setup, so most of it is the big
-  screen. Over the 200 MB budget; the owner accepted it (item 39). With the calmer behavior, finer Corgi and smooth panting: 217 MB, 2.2 to 2.8% CPU.
+  screen. Over the 200 MB budget; the owner accepted it (item 39). With the calmer behavior, finer Corgi, smooth panting and new eyes: 217 to 219 MB, 1.8 to 2.8% CPU.
   Model files are memory mapped: vertices, triangles and frames are read from the file, not copied.
 - `personality.bounce` must stay 0 for our own dogs: it lifts the whole dog, paws included.
 - To measure without touching the owner's settings or stats, run the optimized binary with

@@ -17,7 +17,7 @@ CORGI = dict(
     MUZZLE=0.165,      # muzzle length
     EARS=0.78, EAR_WIDE=1.0, EAR_POINT=2.6, EAR_AT=(-0.045, 0.122, 0.066), EAR_OUT=20,
     EYES=1.03, NOSE_SIZE=1.12, HEAD_X=0.470, HEAD_Z=0.845,
-    EYE_TILT=-.01, EYE_GLOSS=.55, GLINTS=(((-.0080, .0085), .0050),), LASH="4A2E20", SQUINT=52,
+    EYE_TILT=.02, EYE_GLOSS=.45, GLINTS=(((-.0070, .0086), .0040), ((.0066, -.0082), .0018)), IRIS="472814", IRIS_LIGHT="794820", RIM_WIDTH=.76, LINER="26140D", PUPIL_SIZE=.47, LASH="4A2E20", SQUINT=52,
     COAT="D27832", LIGHT="F2BB82", DEEP_COAT="B15C24", WHITE="FDF4E7", PAINT="corgi", TAIL="nub",
     HAIR=.145,         # how strongly the shader draws combed hair
     STEP=0.6, STRIDE=0.190,   # seconds and length of one walking step
