@@ -49,6 +49,6 @@ dog-%: build/%-mesh.npz
 	DOG=$* $(BLENDER_RUN) tools/dogs/motion.py -- $(CURDIR)/build/$*-mesh.npz $(CURDIR)/$(or $(MODELS),Resources/Models)/$*
 
 .PRECIOUS: build/%-mesh.npz
-build/%-mesh.npz: tools/dogs/shape.py tools/dogs/mesh.py tools/dogs/breeds.py
+build/%-mesh.npz: tools/dogs/shape.py tools/dogs/mesh.py tools/dogs/breeds.py tools/dogs/anatomy.py
 	mkdir -p build
 	DOG=$* $(BLENDER_RUN) tools/dogs/mesh.py -- $(CURDIR)/build/$*-mesh.npz

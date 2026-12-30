@@ -4,13 +4,13 @@ The body and head are drawn as outlines: for each x a top line, a bottom line an
 (`Loft`). Legs, neck and tail are chains of tapered sticks. Parts are joined with little blending,
 so joints and corners stay visible. (The Corgi keeps its own older builder in shape.py.)
 """
+import os
 import numpy as np
 F = np.float32
 def A(*a): return np.array(a, dtype=F)
 def ln(p): return np.sqrt((p * p).sum(-1))
 def sm(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 def su(a, b, k):
-    if k <= 0: return np.minimum(a, b)
     h = np.maximum(k - np.abs(a - b), 0) / k; return np.minimum(a, b) - h * h * h * k / 6
 def ss(a, b, k): return -su(-a, b, k)
 def mir(p): q = p.copy(); q[..., 1] = np.abs(q[..., 1]); return q
@@ -68,23 +68,23 @@ SHIBA = dict(
           (.345, .110, -.145, .125, 2.4), (.405, .090, -.115, .105, 2.5), (.465, .075, -.095, .087, 2.4), (.505, .050, -.075, .065, 2.1), (.523, .000, -.035, .018, 2.0)],
     ear=dict(kind="up", at=(.110, .115, .160), tip=(.145, .155, .335), base=.095, thick=.043),
     front=[(.235, .120, .720), (.195, .118, .510), (.215, .115, .175), (.230, .115, .060)], front_r=[.105, .085, .060, .053],
-    back=[(-.390, .105, .770), (-.300, .112, .510), (-.465, .108, .255), (-.455, .108, .060)], back_r=[.155, .118, .058, .050],
-    thigh=((-.375, .085, .675), (.165, .100, .215), .30),
+    back=[(-.390, .105, .740), (-.305, .112, .440), (-.470, .108, .225), (-.458, .108, .060)], back_r=[.160, .122, .062, .052],
+    thigh=((-.378, .088, .625), (.176, .106, .262), .24),
     paw=(.098, .065, .052), front_paw=.260, back_paw=-.425,
     tail=[(-.500, 0, .900), (-.585, 0, 1.000), (-.565, .020, 1.115), (-.450, .045, 1.175), (-.325, .070, 1.140), (-.295, .085, 1.080), (-.345, .100, 1.045)], tail_r=[.070, .090, .105, .105, .085, .055, .022],
-    nose=((.511, 0, .012), (.030, .042, .030)))
+    nose=((.509, 0, .012), (.031, .051, .034)))
 
 GOLDEN = dict(
     body=[(-.590, .800, .760, .020, 2.0), (-.560, .880, .680, .085, 2.0), (-.480, .945, .610, .140, 2.1), (-.350, .975, .555, .165, 2.2), (-.200, .980, .540, .158, 2.2), (-.030, .982, .505, .172, 2.2),
-          (.130, .990, .485, .188, 2.2), (.270, 1.000, .465, .198, 2.2), (.390, .985, .470, .190, 2.1), (.505, .930, .510, .155, 2.0), (.570, .870, .580, .100, 2.0), (.595, .790, .690, .025, 2.0)],
+          (.130, .990, .485, .188, 2.2), (.270, 1.000, .465, .198, 2.2), (.390, .985, .470, .190, 2.1), (.505, .930, .510, .155, 2.0), (.562, .870, .575, .105, 2.0), (.585, .800, .660, .055, 2.0)],
     neck=[(.300, .800), (.430, .940), (.550, 1.080), (.640, 1.180)], neck_r=[.240, .215, .175, .145], neck_flat=.90,
     head_at=(.520, 1.225), head_tilt=-.05,
     head=[(.000, .040, -.050, .040, 2.0), (.035, .110, -.100, .105, 2.1), (.100, .162, -.155, .175, 2.3), (.180, .185, -.195, .205, 2.4), (.255, .175, -.195, .195, 2.4), (.310, .140, -.175, .160, 2.4),
           (.350, .092, -.155, .130, 2.5), (.420, .086, -.135, .118, 2.6), (.485, .080, -.118, .108, 2.5), (.528, .056, -.095, .085, 2.2), (.546, .000, -.040, .014, 2.0)],
-    ear=dict(kind="down", at=(.105, .170, .105), tip=(.180, .240, -.255), base=.110, thick=.038),
+    ear=dict(kind="down", at=(.110, .140, .088), tip=(.180, .240, -.245), base=.110, thick=.038),
     front=[(.270, .128, .720), (.225, .126, .510), (.240, .120, .175), (.255, .120, .060)], front_r=[.125, .095, .063, .056],
-    back=[(-.390, .115, .770), (-.305, .122, .515), (-.490, .118, .245), (-.480, .118, .060)], back_r=[.160, .115, .063, .055],
-    thigh=((-.405, .095, .665), (.190, .115, .225), .22),
+    back=[(-.390, .115, .740), (-.312, .122, .440), (-.490, .118, .220), (-.478, .118, .060)], back_r=[.170, .126, .068, .057],
+    thigh=((-.405, .098, .612), (.198, .120, .275), .16),
     paw=(.098, .075, .052), front_paw=.285, back_paw=-.450,
     tail=[(-.540, 0, .915), (-.680, 0, .905), (-.850, 0, .860), (-1.010, 0, .860), (-1.130, 0, .915)], tail_r=[.068, .062, .053, .042, .014],
     feather=[(-.620, .035), (-.720, .065), (-.850, .080), (-.970, .065), (-1.080, .030)],
@@ -102,7 +102,8 @@ class Dog:
         face = face - u * (face @ u); face /= np.linalg.norm(face); wide = np.cross(face, u)
         q = h - a; t = (q @ A(*u)) / L; T = np.clip(t, 0, 1); s, o = q @ A(*wide), q @ A(*face)
         if up: w = e["base"] * (1 - T)**.85 * (1 + .10 * np.sin(np.pi * T)) + .012; w = w * (.72 + .28 * sm(-.10, .16, t)); th = e["thick"] * (1 - .55 * T)      # straight-edged triangle
-        else: w = e["base"] * np.interp(T, [0, .15, .45, .75, .92, 1], [.40, .72, 1.0, .88, .54, .16]); th = e["thick"] * (1 - .30 * T); o = o + .16 * (T - .4)**2     # hanging leaf, bent around the cheek
+        else: w = e["base"] * np.interp(T, [0, .15, .45, .75, .92, 1], [.30, .70, 1.0, .94, .78, .62]); th = e["thick"] * (1 - .30 * T); o = o + .16 * (T - .4)**2     # hanging leaf, bent around the cheek
+        tip = np.sqrt(np.clip(1 - ((T - .80) / .20)**2 * (T > .80), .0004, 1)); w, th = w * tip, th * tip      # rounded end
         d = (np.sqrt((s / w)**2 + (o / th)**2) - 1) * np.minimum(w, th)
         d = np.maximum(d, (t - 1) * L); return ss(d, (t + .10) * L, .03)
     def legs(self, m):
@@ -120,11 +121,168 @@ class Dog:
             F_ = d["feather"]; xs = np.array([f[0] for f in F_]); zc = np.interp(-xs, -np.array([q[0] for q in d["tail"]]), [q[2] for q in d["tail"]])
             f = chain(p, [(x, 0, z - .045 - .35 * r) for x, z, (_, r) in zip(xs, zc, F_)], [r for _, r in F_], .05, flat=.45); t = su(t, f, .06)
         return t
-    def __call__(self, p):
-        d = self.d; m = mir(p); o = self.body_(p)
-        n = chain(p, [(x, 0, z) for x, z in d["neck"]], d["neck_r"], .03, flat=d["neck_flat"]); o = su(o, egg(p, (.455, 0, .745), (.095, .115, .150)), .060); o = su(o, n, .095)
-        c, r, a = d["thigh"]; o = su(o, egg(m, c, r, a), .060)
-        x, y, z = d["front"][0]; R = d["front_r"][0]; o = su(o, egg(m, (x - .01, y - .025, z - .03), (R * 1.15, R * .82, R * 2.0), -.15), .070)      # shoulder
-        o = su(o, self.legs(m), .040); o = su(o, self.tail(p), .025)
-        h = self.to_head(p); hm = mir(h); e = su(self.head_(h), self.ear(hm), .045); o = su(o, e, .030)
-        c, r = d["nose"]; return su(o, egg(h, c, r), .006)
+    def torso(self, p, m):
+        d = self.d; o = su(self.body_(p), egg(p, (.455, 0, .745), (.095, .115, .150)), .060)
+        c, r, a = d["thigh"]; o = su(o, egg(m, c, r, a), .060); (x, y, z), R = d["front"][0], d["front_r"][0]
+        return su(o, egg(m, (x - .01, y - .025, z - .03), (R * 1.15, R * .82, R * 2.0), -.15), .070)              # shoulder
+    def neck(self, p): d = self.d; return chain(p, [(x, 0, z) for x, z in d["neck"]], d["neck_r"], .03, flat=d["neck_flat"])
+    def body(self, p):
+        """Everything but the head."""
+        m = mir(p); o = su(self.torso(p, m), self.neck(p), .095); return su(su(o, self.legs(m), .040), self.tail(p), .025)
+    def nose(self, h, grow=1.0):
+        """A rounded triangle, wider at the top, with two nostrils."""
+        c, r = self.d["nose"]; q = h.copy(); t = np.clip((h[..., 2] - c[2]) / r[2], -1, 1); q[..., 1] = q[..., 1] * (1 - .20 * t); d = egg(q, c, tuple(v * grow for v in r))
+        return d if grow != 1.0 else ss(d, egg(mir(h), (c[0] + r[0] * .90, r[1] * .50, c[2] - r[2] * .12), (r[0] * .42, r[1] * .23, r[2] * .24)), .004)
+    def head(self, h):
+        """The head in its own space, ears and nose included, before eyes and mouth."""
+        k = .045 if self.d["ear"]["kind"] == "up" else .010 + .030 * sm(-.02, .08, h[..., 2]); return su(su(self.head_(h), self.ear(mir(h)), k), self.nose(h), .006)
+    def __call__(self, p): return su(self.body(p), self.head(self.to_head(p)), .030)
+
+
+# ======================================================================================
+# Everything mesh.py and motion.py need to turn one of these dogs into a model.
+# World units there: shoulder height = U. "Face units" are the head space the eyes, mouth
+# and lids were made for; `loft` turns them back into the units of the tables above.
+# ======================================================================================
+def lin(h):
+    c = np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]); return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055)**2.4)
+
+LOOKS = dict(
+    shiba=dict(COAT="232224", LIGHT="2C2B2C", WHITE="EFE6D6", TAN="BD8850", BROW="C99556", INNER="C99B78", IRIS="291B13", LASH="6B4E36", LIP_COLOR="302621", DARK="0D0908", PAINT="shiba", HAIR=.28, STYLE="shiba",
+               EYE=(.290, .098, .066), EYES=1.10, EYE_TILT=.11, LID_UP=.0204, LID_LOW=.0157, GLINTS=(((-.0080, .0085), .0050),), CORNER=.350, LIPS=.0074, LIP=[(.32, -.043), (.355, -.053), (.39, -.062), (.43, -.058), (.49, -.044), (.54, -.036)],
+               STEP=14 / 30, STRIDE=.270, RUN_STRIDE=.400, SIT_PITCH=30., EYE_GLOSS=.55, TRIS=52000, GRID=.0030, SQUINT=42, SOFT=8, HEEL=66, SIT_PAW=.125, SLEEP_NECK=(-27, 19, .120)),
+    golden=dict(COAT="D69C54", LIGHT="EDC080", WHITE="F5DEB5", DEEP="C08040", HEAD_COAT="E4B06C", MUZZLE="F3D39B", INNER="C08A58", IRIS="382319", LASH="503526", LIP_COLOR="58382B", NOSE_COLOR="291F1D", TONGUE="D9828D", JAW_OPEN=11.7, DARK="5C3C26", LID="EDC387", PAINT="golden", HAIR=.13, STYLE="golden", EAR_DROP=True,
+               EYE=(.294, .0905, .058), EYES=1.04, EYE_TILT=-.02, LID_UP=.0188, LID_LOW=.0145, CORNER=.332, LIPS=.0058, LIP=[(.32, -.055), (.352, -.067), (.39, -.081), (.44, -.076), (.50, -.062), (.56, -.052)],
+               STEP=.6333, STRIDE=.280, RUN_STRIDE=.410, SIT_PITCH=28., EYE_GLOSS=.55, GLINTS=(((-.0080, .0085), .0060),), TRIS=52000, GRID=.0030, SQUINT=42, SOFT=8, HEEL=66, SIT_PAW=.125, SLEEP_NECK=(-27, 19, .120)))
+DOG = os.environ.get("DOG", "shiba"); B = LOOKS.get(DOG, LOOKS["shiba"]); dog = Dog(DOGS.get(DOG, SHIBA)); D_ = dog.d
+U, HEAD, MID = .70, .95, A(.17, 0, 0); FK = HEAD / U
+TALL = .12; EYES, EYE_TILT, LID_UP, LID_LOW = B["EYES"], B["EYE_TILT"], B["LID_UP"], B["LID_LOW"]
+LID = B.get("LID", B["COAT"]); COAT, WHITE, DARK, IRIS, PUPIL, TONGUE = B["COAT"], B["WHITE"], B["DARK"], B["IRIS"], "0A0605", B.get("TONGUE", "E27F88")
+LIP_COLOR, MOUTH_COLOR, DEEP_COLOR, NOSE_COLOR = B["LIP_COLOR"], "7A3A40", "321C20", B.get("NOSE_COLOR", "1B1717"); LIPS, CORNER = B["LIPS"], B["CORNER"]
+def loft(h): return h * F(FK) + MID                                    # face units to table units
+def face(*u): return tuple(float(v) for v in (np.array(u) - MID) / FK)
+def hs(P): return (dog.to_head(P / F(U)) - MID) / F(FK)
+def from_head(*h):
+    v = np.array(loft(A(*h)), float); a = -D_["head_tilt"]; c, s = np.cos(a), np.sin(a); x, z = D_["head_at"]
+    return np.array([x + v[0] * c + v[2] * s, v[1], z - v[0] * s + v[2] * c]) * U
+HEAD_AT = from_head(0, 0, 0)
+def level(v):
+    """Directions from the tilted head's space to the world's."""
+    a = -D_["head_tilt"]; c, s = np.cos(a), np.sin(a); return np.stack([v[..., 0] * c + v[..., 2] * s, v[..., 1], -v[..., 0] * s + v[..., 2] * c], -1)
+_lip = curve(*zip(*B["LIP"])); EYE_AT = face(*B["EYE"])
+GAZE = np.array([1, .52, .04]); GAZE /= np.linalg.norm(GAZE); GAZE_SIDE = np.cross([0, 0, 1], GAZE); GAZE_SIDE /= np.linalg.norm(GAZE_SIDE); GAZE_UP = np.cross(GAZE, GAZE_SIDE)
+
+def eye_opening(m):
+    q = (m - A(*EYE_AT)) / F(EYES); a, u = q @ A(*GAZE), q @ A(*GAZE_SIDE); v = q @ A(*GAZE_UP) - EYE_TILT * u; k = 1 - (u / .0290)**2; k = np.where(k > 0, np.abs(k)**.78, np.maximum(k, -1.5))
+    return np.maximum(v - LID_UP * k, -LID_LOW * k - v) * .75 * F(EYES), a * F(EYES)
+def mouth(h):
+    """The line between the lips: it runs around the muzzle and turns up a little at the corners."""
+    v = loft(h); xr = (v[..., 0] - CORNER) / FK; op = LIPS * (.62 + .38 * sm(.02, .10, xr)) * sm(-.004, .025, xr)
+    mid = (v[..., 2] - _lip(v[..., 0]) - (.014 * np.exp(-(v[..., 1] / .022)**2) - .005 * np.exp(-((np.abs(v[..., 1]) - .052) / .022)**2)) * sm(.44, .50, v[..., 0])) / FK
+    return np.abs(mid) - op * .5, xr, mid
+def head(h, cut_mouth=True):
+    m = mir(h); d = dog.head(loft(h)) / F(FK); d = su(d, ln(m - A(*EYE_AT)) - .0362 * EYES, .018); o, a = eye_opening(m); d = ss(d, np.maximum(o, -a), .004)
+    if not cut_mouth: return d
+    g, xr, _ = mouth(h); d = ss(d, np.maximum(g, -xr * .6), .004); c = face(.395, 0, float(_lip(np.array(.395))) - .004)
+    return ss(d, egg(h, c, (.062, .046, .015)), .006)                    # hollow behind the lips
+def body(P): return dog.body(P / F(U)) * F(U)
+def trunk(P): p = P / F(U); return su(dog.torso(p, mir(p)), dog.neck(p), .095) * F(U)
+def skin(P): return su(body(P), head(hs(P)) * F(HEAD), .030 * U)
+MUZZLE_TIP = face(D_["nose"][0][0], 0, 0)[0]
+def tongue(P):
+    v = loft(hs(P)); e = D_["nose"][0][0] - .012; z = lambda x: float(_lip(np.array(x))) + .001; w = v * A(1, .26, 1)
+    t = chain(w, [(.36, 0, z(.38) - .010), (e - .07, 0, z(e - .07)), (e - .010, 0, z(e) + .003), (e + .008, 0, z(e) + .002), (e + .020, 0, z(e) - .004), (e + .027, 0, z(e) - .014)], [.0105, .0112, .0112, .0112, .0110, .0106], .007)
+    t = su(t, egg(v, (e + .026, 0, z(e) - .021), (.0095, .0415, .036)), .018)
+    return (t + .0030 * np.exp(-(v[..., 1] / .007)**2) * sm(z(e) - .060, z(e) - .035, v[..., 2])) * F(U)
+TONGUE_BOX = (from_head(*face(.42, 0, -.09)), (-.13, -.05, -.10), (.13, .05, .07))
+BOUNDS = ([-1.22 * U, -.30, -.03], [1.20 * U, .30, 1.62 * U])
+
+def is_nose(P): return dog.nose(loft(hs(P)), 1.06) < .002
+def nose_edge(h): return dog.nose(loft(h), 1.06)
+def gloss(P): return .32 * is_nose(P)
+def inside(h):
+    """How deep a point lies behind the lips (0 on the outside of the head)."""
+    _, xr, mid = mouth(h); return np.maximum(-head(h, cut_mouth=False), 0) * (np.abs(mid) < .080) * (xr > -.02)
+def in_mouth(P): h = hs(P); g, xr, _ = mouth(h); return (inside(h) > .003) | ((g < .008) & (xr > 0))
+def hair_length(P):
+    v = loft(hs(P)); f = 1 - sm(-.03, .05, head(hs(P)) * HEAD - body(P)); e = 1 - sm(.00, .03, dog.ear(mir(v)))
+    return B["HAIR"] * (1 - .80 * f * (1 - .5 * e)) * (.35 + .65 * sm(.30, .55, P[:, 2] / U))
+
+# --- Paint (table units)
+def noise(p, f, seed):
+    r = np.random.RandomState(seed); o = 0
+    for _ in range(5): o = o + np.sin(p @ A(*(r.normal(size=3) * f)) + r.uniform(0, 6.3))
+    return o / 5
+def paint(P, eyes=True):
+    p = P / F(U); m = mir(p); h = hs(P); v = loft(h); vm = mir(v); n = noise(p, 17, 3) * .012; in_head = 1 - sm(-.02, .03, head(h) * HEAD - body(P))
+    mix = lambda c, to, w: c * (1 - w[:, None]) + lin(to) * w[:, None]; into = lambda d, s: 1 - sm(-s, s, d + n); flat = lambda c: np.tile(lin(c), (len(P), 1))
+    b, c = (paint_shiba if B["PAINT"] == "shiba" else paint_golden)(p, m, v, vm, mix, into, flat); return mix_in(b, face_lines(c, h) if eyes else c, in_head)
+def mix_in(a, b, w): return a * (1 - w[:, None]) + b * w[:, None]
+
+def paint_shiba(p, m, v, vm, mix, into, flat):
+    x, y, z = p[:, 0], m[:, 1], p[:, 2]; b = mix(flat("COAT") if False else flat(B["COAT"]), B["LIGHT"], .5 * (1 - sm(.55, .85, z)))
+    legs = dog.legs(m) < dog.torso(p, m) + .02
+    ragged = noise(p, 34, 5) * .022; f = z - ragged - (.245 + 2.0 * np.maximum(.120 - y, 0) + .35 * np.maximum(.23 - x, 0)); r = z - ragged - (.185 + 1.8 * np.maximum(.108 - y, 0) + .55 * np.maximum(x + .46, 0))
+    b = mix(b, B["TAN"], into(np.where(legs, np.where(x > 0, f, r), 9), .035)); b = mix(b, B["WHITE"], .45 * into(np.where(legs, z - .07, 9), .04))
+    chest = egg(m - A(0, 0, .25) * (y[:, None] - .09), (.500, .092, .696), (.080, .068, .021), .0) + noise(p, 30, 9) * .014; b = mix(b, B["TAN"], into(chest - .012, .020)); b = mix(b, B["WHITE"], .9 * into(chest, .016))
+    bib = egg(p, (.590, 0, .960), (.110, .085, .120)); b = mix(b, B["TAN"], into(bib - .014, .022)); b = mix(b, B["WHITE"], .95 * into(bib, .02))
+    cx, cz = -.46, 1.075; inner = np.hypot((x - cx) * .85, z - cz) - .085; tail = np.maximum(np.maximum(inner, .085 - dog.torso(p, m)), dog.tail(p) - .03); b = mix(b, B["TAN"], .9 * into(tail - .015, .02)); b = mix(b, B["WHITE"], .85 * into(tail, .018))
+    b = mix(b, B["TAN"], .8 * into(egg(m, (-.585, .035, .68), (.05, .05, .12)), .025))
+    u, s, w = v[:, 0], vm[:, 1], v[:, 2]; c = flat(B["COAT"])
+    side = np.maximum(np.maximum(.058 - s, w - .050 + .25 * np.maximum(u - .40, 0)), .325 - u)                                      # sides of the muzzle, the bridge stays black
+    top = -.022 + .062 * sm(.150, .215, s) + .050 * sm(.290, .350, u); cheek = np.maximum(w - top, .055 - u)                                                    # under the mask, rising at the cheeks
+    light = np.minimum(np.where(w < -.018, side - .03, side), cheek); c = mix(c, B["TAN"], into(light, .014))
+    c = mix(c, B["WHITE"], .95 * into(np.minimum(np.maximum(w - top + .034, .075 - u), np.maximum(w - .004, .35 - u)), .018) * into(light, .014))
+    c = mix(c, B["BROW"], into(egg(vm + A(0, 0, 0) + (vm[:, 1:2] - .080) * A(0, 0, .35), (.272, .080, .146), (.034, .024, .0185)) + noise(v, 60, 4) * .004, .006)); return b, ears(c, v, vm, mix)
+def paint_golden(p, m, v, vm, mix, into, flat):
+    x, y, z = p[:, 0], m[:, 1], p[:, 2]; b = mix(flat(B["LIGHT"]), B["COAT"], sm(.52, .90, z)); b = mix(b, B["DEEP"], .12 * sm(.90, 1.02, z))
+    b = mix(b, B["WHITE"], .70 * (1 - sm(-.04, .08, egg(p, (.56, 0, .74), (.10, .15, .24))))); b = mix(b, B["WHITE"], .55 * (1 - sm(-.03, .07, egg(m, (-.54, .08, .56), (.07, .08, .20)))))
+    b = mix(b, B["WHITE"], .50 * (1 - sm(.36, .62, z))); t = dog.tail(p) < .02; b = mix(b, B["WHITE"], .60 * t * (1 - sm(.80, .87, z)) * (x < -.6))
+    u, s, w = v[:, 0], vm[:, 1], v[:, 2]; c = mix(flat(B["HEAD_COAT"]), B["MUZZLE"], .90 * sm(.27, .37, u)); c = mix(c, B["LIGHT"], .7 * (1 - sm(-.12, -.03, w))); c = mix(c, B["WHITE"], .55 * (1 - sm(-.115, -.06, w)))
+    c = mix(c, B["LIGHT"], .55 * (1 - sm(-.01, .03, egg(vm, (.268, .080, .135), (.045, .038, .022))))); return b, ears(c, v, vm, mix)
+def ears(c, v, vm, mix):
+    e = D_["ear"]; d = dog.ear(vm); on = 1 - sm(.002, .018, d); a, t = np.array(e["at"]), np.array(e["tip"]); L = np.linalg.norm(t - a); k = ((vm - A(*a)) @ A(*((t - a) / L))) / L
+    if e["kind"] == "down": return mix(c, B["DEEP"], .85 * on * sm(-.05, .25, k))
+    f = np.array([.86, .50, 0.]); u = (t - a) / L; f -= u * (f @ u); f /= np.linalg.norm(f); w = np.cross(f, u); q = vm - A(*a); s = np.abs(q @ A(*w)); front = (q @ A(*f)) > .004
+    return mix(c, B["INNER"], (1 - sm(-.006, .008, s - (e["base"] * (1 - np.clip(k, 0, 1))**.85 * .66 - .010))) * front * sm(.06, .16, k) * on)
+def face_lines(c, h):
+    m = mir(h); mix = lambda c, to, w: c * (1 - w[:, None]) + lin(to) * w[:, None]; o, a = eye_opening(m); c = mix(c, DARK, (1 - sm(-.0015, .0012, o)) * (a > 0) * (ln(m - A(*EYE_AT)) < .05))
+    g, xr, mid = mouth(h); c = mix(c, LIP_COLOR, (1 - sm(.0008, .0040, g)) * sm(-.004, .050, xr))
+    nx, nr = D_["nose"]; v = loft(h); c = mix(c, LIP_COLOR, .8 * (1 - sm(.0010, .0045, np.abs(v[:, 1]))) * (v[:, 0] > nx[0] - .03) * (v[:, 2] < nx[2]) * (mid > 0) * (inside(h) < .003)); deep = inside(h)
+    c = mix(c, LIP_COLOR, sm(.0018, .0040, deep)); c = mix(c, MOUTH_COLOR, sm(.0045, .010, deep)); c = mix(c, DEEP_COLOR, sm(.010, .032, deep))
+    c = mix(c, NOSE_COLOR, 1 - sm(-.001, .004, dog.nose(v, 1.06))); return mix(c, "0B0808", 1 - sm(.0, .004, egg(mir(v), (nx[0] + nr[0] * .85, nr[1] * .50, nx[2] - nr[2] * .12), (nr[0] * .45, nr[1] * .26, nr[2] * .27))))
+
+# --- Bones
+def _leg(side):
+    s = "L" if side > 0 else "R"; f, b = D_["front"], D_["back"]; at = lambda j, z=None: (j[0] * U, j[1] * side * U, (j[2] if z is None else z) * U)
+    return {f"FrontUpper.{s}": ("Chest", at(f[0], .745)), f"FrontLower.{s}": (f"FrontUpper.{s}", at(f[1])), f"FrontPaw.{s}": (f"FrontLower.{s}", at(f[3], .070)),
+            f"BackUpper.{s}": ("Hips", at(b[0], .765)), f"BackLower.{s}": ("Hips", at(b[1])), f"BackHock.{s}": ("Hips", at(b[2])), f"BackPaw.{s}": ("Hips", at(b[3], .070))}
+_w = lambda *v: tuple(float(x) * U for x in v); _h = lambda *u: tuple(float(x) for x in from_head(*face(*u))); _s = lambda v, k: (v[0], v[1] * k, v[2]); _e = D_["nose"][0][0]
+BONES = {"Root": (None, (0, 0, 0)), "Body": ("Root", _w(-.03, 0, .74)), "Hips": ("Body", _w(-.34, 0, .76)), "Chest": ("Body", _w(.15, 0, .76)), "Belly": ("Body", _w(-.08, 0, .60)),
+    "Neck": ("Chest", _w(.34, 0, .87)), "Head": ("Neck", _h(.060, 0, -.030)), "Jaw": ("Head", _h(.235, 0, -.050)), "Tongue1": ("Jaw", _h(.360, 0, -.075)), "Tongue2": ("Tongue1", _h(_e - .004, 0, -.070)),
+    **{f"Ear.{n}": ("Head", _h(*_s(D_["ear"]["at"], k))) for n, k in (("L", 1), ("R", -1))}, **{f"LidTop.{n}": ("Head", _h(*_s(B["EYE"], k))) for n, k in (("L", 1), ("R", -1))},
+    **{f"LidLow.{n}": ("Head", _h(*_s(B["EYE"], k))) for n, k in (("L", 1), ("R", -1))}, "Tail": ("Hips", _w(*D_["tail"][0])), "Tail2": ("Tail", _w(*D_["tail"][2])), **_leg(1), **_leg(-1)}
+NAMES = list(BONES); PARENTS = [NAMES.index(BONES[n][0]) if BONES[n][0] else -1 for n in NAMES]; REST = np.array([BONES[n][1] for n in NAMES], dtype=np.float64)
+
+def body_weights(P):
+    W = np.zeros((len(P), len(NAMES))); p = P / F(U); m = mir(p); at = NAMES.index; x, z = p[:, 0], p[:, 2]; tr = dog.torso(p, m); full = su(tr, dog.neck(p), .095)
+    hips = 1 - sm(-.34, -.04, x); chest = sm(-.06, .22, x); nk = sm(-.02, .20, (x - .33) * .55 + (z - .90) * .83) * chest
+    W[:, at("Hips")] = hips; W[:, at("Chest")] = chest * (1 - nk); W[:, at("Neck")] = nk; W[:, at("Body")] = np.maximum(1 - hips - chest, 0)
+    belly = .5 * (1 - sm(.52, .66, z)) * (1 - sm(.16, .30, np.abs(x + .08))); W *= (1 - belly)[:, None]; W[:, at("Belly")] = belly
+    T = D_["tail"]; t = 1 - sm(-.02, .05, dog.tail(p) - full); far = sm(.0, .16, np.hypot(x - T[0][0], z - T[0][2]) - np.hypot(T[2][0] - T[0][0], T[2][2] - T[0][2]) * .55); W *= (1 - t)[:, None]; W[:, at("Tail")] = t * (1 - far); W[:, at("Tail2")] = t * far
+    leg = dog.legs(m); w = sm(-.035, .040, full - leg); c, r, a = D_["thigh"]; f0, R = D_["front"][0], D_["front_r"][0]
+    bulk = {"Front": egg(m, (f0[0], f0[1], f0[2] - .05), (R * 1.3, R, R * 2.0)), "Back": egg(m, c, r, a)}; half = {"Front": x > -.05, "Back": x <= -.05}
+    for name in ("Front", "Back"):
+        J = D_[name.lower()]; soft = (.50 if name == "Front" else .60) * (1 - sm(-.02, .06, bulk[name])) * (1 - w)
+        for sd, k in (("L", 1), ("R", -1)):
+            on = ((p[:, 1] * k > 0) & half[name]).astype(float); a_, b_ = w * on, soft * on; W *= (1 - a_ - b_)[:, None]; paw = 1 - sm(.065, .125, z); up = sm(J[1][2] - .05, J[1][2] + .07, z + (.35 * (x - J[1][0]) if name == "Back" else 0))
+            if name == "Front": parts = {"Upper": up, "Lower": (1 - up) * (1 - paw), "Paw": (1 - up) * paw}
+            else: mid = sm(J[2][2] - .035, J[2][2] + .040, z); parts = {"Upper": up, "Lower": (1 - up) * mid, "Hock": (1 - up) * (1 - mid) * (1 - paw), "Paw": (1 - up) * (1 - mid) * paw}
+            for q, v in parts.items(): W[:, at(f"{name}{q}.{sd}")] += a_ * v
+            W[:, at(f"{name}Upper.{sd}")] += b_
+    h = sm(-.05, .06, body(P) - head(hs(P)) * HEAD); W *= (1 - h)[:, None]; W[:, at("Head")] = h; return W / W.sum(1, keepdims=True)
+def face_weights(P, W):
+    at = NAMES.index; h = hs(P); v = loft(h); vm = mir(v); H = W[:, at("Head")].copy(); e = D_["ear"]; a, t = np.array(e["at"]), np.array(e["tip"]); L = np.linalg.norm(t - a); k = ((vm - A(*a)) @ A(*((t - a) / L))) / L
+    w = sm(.02, .34, k) * (1 - sm(.004, .020, dog.ear(vm)))
+    for n, g in (("L", 1), ("R", -1)): W[:, at(f"Ear.{n}")] = H * w * (h[:, 1] * g > 0)
+    _, _, mid = mouth(h); W[:, at("Jaw")] = H * (mid < 0) * sm(CORNER - .010, CORNER + .090, v[:, 0]) * (v[:, 2] < -.02); W[:, at("Head")] = H - W[:, at("Ear.L")] - W[:, at("Ear.R")] - W[:, at("Jaw")]; return W

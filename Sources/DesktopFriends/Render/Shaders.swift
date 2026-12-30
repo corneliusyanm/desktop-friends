@@ -83,7 +83,7 @@ enum Shaders {
         bool hairy = in.material == 1;     // material 1 is "Hair": the paint's alpha is the hair length
         out.gloss = hairy ? 0.0 : in.paint.a;
         out.hair = hairy ? in.paint.a : 0.0;
-        out.dull = in.material == 2 ? 1.0 : 0.0;
+        out.dull = in.material == 2 ? 1.0 : (hairy ? 0.6 : 0.0);     // fur shines less than smooth skin
         out.rest = in.position;
         out.restNormal = in.normal;
         return out;

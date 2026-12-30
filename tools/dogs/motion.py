@@ -9,7 +9,8 @@ around the dog's own axes: pitch + = nose up, yaw + = to its left, roll + = lean
 import json, math, os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
-import shape as S
+import importlib
+S = importlib.import_module("anatomy" if os.environ.get("DOG") in ("shiba", "golden") else "shape")      # the Corgi has its own builder
 
 cache, out_dir = sys.argv[sys.argv.index("--") + 1:][:2]
 D = np.load(cache)
@@ -59,11 +60,13 @@ class Pose:
         self.move("Tongue1", x=-0.125 * (1 - t), z=0.004 * (1 - t)); self.scale("Tongue1", x=0.55 + 0.45 * t, y=0.6 + 0.4 * t, z=0.25 + 0.75 * t)
         self.turn("Tongue2", pitch=55 * (1 - t) + 7 * pant); self.scale("Tongue2", x=0.5 + 0.5 * t, z=0.3 + 0.7 * t + 0.06 * pant)
         for s, k in SIDES:
-            axis = S.GAZE_SIDE * (1, k, 1) * k
+            axis = getattr(S, "level", np.array)(S.GAZE_SIDE * (1, k, 1) * k)
             # Where each lid's edge sits, in degrees above the middle of the eye.
-            top_edge = 50 - 62 * blink - 45 * joy; low_edge = max(-50 + 100 * squint * (1 - joy), -50 + 45 * blink, -50 + 69 * joy)
+            arch = 17 if hasattr(S, "level") else 0          # happy eyes of the newer dogs arch higher
+            top_edge = 50 - 62 * blink - (45 - arch) * joy; low_edge = max(-50 + S.B.get("SQUINT", 100) * squint * (1 - joy), -50 + 45 * blink, -50 + (69 + arch) * joy)
             low_edge = min(low_edge, top_edge + 9); top, low = top_edge + 50, 50 - low_edge
             self.rot[N[f"LidTop.{s}"]] = R(axis, -top); self.rot[N[f"LidLow.{s}"]] = R(axis, low)
+            if arch: v = 1 + .14 * min(max(blink, joy), 1); self.scale(f"LidTop.{s}", v, v, v); self.scale(f"LidLow.{s}", v, v, v)      # closed lids cover the rim of the eye
             self.turn(f"Ear.{s}", pitch=-ears * 12, roll=-k * ears * 5)
         self.turn("Head", roll=tilt)
 
@@ -109,7 +112,7 @@ def skin_points(pose, pick):
         q += w[:, None] * (np.einsum("nij,nj->ni", np.array(G)[j], (P - REST[j]) * pose.size[j]) + T[j])
     return q
 
-JAW_OPEN = 17.0
+JAW_OPEN = S.B.get("JAW_OPEN", 17.0)
 
 REST_OPEN = 0.0         # the normal smile with the tongue in: lips closed (open and empty looks toothless)
 
