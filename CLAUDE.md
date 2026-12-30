@@ -172,6 +172,10 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   on slower springs. It pants most of the time, offers a paw when it sits, and likes being held.
 - The old Quaternius model is not used by any dog now. It stays in the repo for the model tests, and
   `bundle.sh` leaves it out of the app. Procedural poses (`poses`) still work but no pet uses them.
+- 2026-12-30: the owner rejected this Golden and still finds the Shiba too round. Outside reviews are
+  in `docs/reviews/`. Main cause: both reuse the Corgi's long body (length 150 and 137 per 100 of
+  shoulder height, real dogs about 110). Next version: real proportions per breed, plain outline
+  approved by the owner first, then color, with only a hint of fur.
 - Face bones: `Jaw`, `Tongue1/2`, `LidTop`, `LidLow` per eye (blink closes the top lid, a happy
   squint raises the low one, `joy` closes the eyes in an upward curve), `Ear.L/R`. Color is painted per vertex, alpha is gloss (eyes, nose).
 - Model format is now DFM2: 56 bytes per vertex, the last 4 are painted color and gloss.
