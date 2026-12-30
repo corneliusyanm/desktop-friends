@@ -58,6 +58,7 @@ def smooth(W, T, count, rounds):
 
 parts = []          # (points, triangles, normals, linear colors, gloss, weights)
 one = lambda n, name: np.eye(len(S.NAMES))[[S.NAMES.index(name)] * n]
+faced = getattr(S, "FACE_CENTER", None) is not None         # the Golden: a face made for the front view
 level = getattr(S, "level", lambda v: v)                    # the newer dogs' heads are tilted a little
 flat = lambda n, hexc: np.tile(S.lin(hexc), (n, 1))
 
@@ -87,7 +88,7 @@ if "TONGUE_GRID" in S.B: P = smooth(P.astype(np.float64), T, len(P), 5).astype(F
 x = S.hs(P)[:, 0]
 bend = getattr(S, "TONGUE_BEND", S.MUZZLE_TIP); w = S.sm(bend - .030, bend - .002, x)[:, None]
 pink = flat(len(P), S.TONGUE)
-if getattr(S, "FACE_CENTER", None) is not None: y = np.abs(S.hs(P)[:, 1]); pink = pink * (1 - .17 * np.exp(-(y / .008)**2) - .28 * (1 - S.sm(bend - .110, bend - .010, x)))[:, None]      # a soft line down the middle, darker toward the throat
+if faced: y = np.abs(S.hs(P)[:, 1]); pink = pink * (1 - .17 * np.exp(-(y / .008)**2) - .28 * (1 - S.sm(bend - .110, bend - .010, x)))[:, None]      # a soft line down the middle, darker toward the throat
 parts.append((P, T, normals(S.tongue, P), pink, np.full(len(P), .16), one(len(P), "Tongue1") * (1 - w) + one(len(P), "Tongue2") * w))
 
 def ball(center, radii, basis, color, gloss, bone, keep=None, rings=10, segs=16):
@@ -104,13 +105,13 @@ def ball(center, radii, basis, color, gloss, bone, keep=None, rings=10, segs=16)
 def eyeball(c, e, L):
     """An iris that gets lighter toward the pupil and toward the bottom, a round pupil, a dark ring around it,
     dark corners, and the shadow of the upper lid."""
-    size = S.B["PUPIL_SIZE"]
+    size = S.B["PUPIL_SIZE"]; dark, low, high = S.B.get("LID_SHADE", (.55, .18, .58))      # how dark the shadow is, and where it starts and ends
     def color(d):
         away = np.arccos(np.clip(d[:, 0], -1, 1)); mix = lambda c, to, w: c * (1 - w[:, None]) + S.lin(to) * w[:, None]
         spokes = .10 * np.sin(np.arctan2(d[:, 2], d[:, 1]) * 11 + 1.3) * S.sm(size, size + .15, away)
         col = mix(flat(len(d), S.B["IRIS"]), S.B["IRIS_LIGHT"], np.clip((1 - S.sm(size, .88, away)) * .60 + .55 * S.sm(.05, .60, -d[:, 2]) + spokes, 0, 1))
         col = mix(col, S.B["LINER"], .90 * S.sm(.80, .98, away)); col = mix(col, S.PUPIL, 1 - S.sm(size - .05, size + .05, away))
-        return col * (1 - S.B.get("LID_SHADE", .55) * S.sm(.18 if "LID_SHADE" not in S.B else .02, .58 if "LID_SHADE" not in S.B else .50, d[:, 2]))[:, None]
+        return col * (1 - dark * S.sm(low, high, d[:, 2]))[:, None]
     ball(c, [.0315 * e] * 3, L, color, S.B["EYE_GLOSS"], "Head", rings=44, segs=36)
 
 def liner(c, e, B, bone):
@@ -162,7 +163,6 @@ def lash_line(c, e, B, bone, joy=False):
     parts.append(((S.HEAD_AT + level(p) * S.HEAD).astype(F), t, level(n_), flat(len(p), S.B["LASH"]), np.zeros(len(p)), one(len(p), bone)))
 
 furry, soft = [], []      # parts that count as face fur, and parts without edge light (only on dogs with a "face")
-faced = getattr(S, "FACE_CENTER", None) is not None
 lid_size = getattr(S, "lid_size", lambda up, side: .0342 if side > 0 else .0349)
 for name, s in (("L", 1), ("R", -1)):
     M = np.array([1, s, 1]); c = np.array(S.EYE_AT) * M; e = S.EYES
@@ -172,7 +172,7 @@ for name, s in (("L", 1), ("R", -1)):
     side = np.cross([0, 0, 1], look); side /= np.linalg.norm(side); L = np.array([look, side, np.cross(look, side)])
     if fine: soft.append(len(parts)); eyeball(c, e, L); furry.append(len(parts)); liner(c, e, B * np.array([[1], [s], [1]]), f"Rim.{name}")      # its side axis points outward on both eyes
     if f"Plug.{name}" in S.NAMES: Bo = B * np.array([[1], [s], [1]]); furry.append(len(parts)); plug(c, e, Bo, f"Plug.{name}"); lash_line(c, e, Bo, f"Lash.{name}"); lash_line(c, e, Bo, f"Joy.{name}", joy=True)
-    else:
+    if not fine:
         ball(c, [.0315 * e] * 3, L, S.IRIS, S.B.get("EYE_GLOSS", .9), "Head")
         ball(c + L[0] * .0008, [.0318 * e, .0215 * e, .0215 * e], L, S.PUPIL, S.B.get("EYE_GLOSS", .9), "Head")
     for off, r in S.B.get("GLINTS", (((-.0095, .0105), .0072), ((.0085, -.0095), .0036))):  # painted shine
@@ -205,5 +205,5 @@ n = 0; idx = []
 for p in parts: idx.append(p[1] + n); n += len(p[0])
 cat = lambda i: np.concatenate([p[i] for p in parts])
 W = cat(5); order = np.argsort(-W, axis=1)[:, :4]; w4 = np.take_along_axis(W, order, 1); w4 /= w4.sum(1, keepdims=True)
-np.savez(out, M=np.concatenate([np.where(wet, 2, np.where(bare, 0, np.where(S.on_face(skin_points), 3, 1) if hasattr(S, "on_face") else 1)), np.concatenate([np.full(len(p[0]), kind(i, p)) for i, p in enumerate(parts) if i])]), P=cat(0), T=np.concatenate(idx), N=cat(2), C=cat(3), G=cat(4), J=order, W=w4)
+np.savez(out, M=np.concatenate([np.where(wet, 2, np.where(bare, 0, np.where(S.on_face(skin_points), 3, 1) if faced else 1)), np.concatenate([np.full(len(p[0]), kind(i, p)) for i, p in enumerate(parts) if i])]), P=cat(0), T=np.concatenate(idx), N=cat(2), C=cat(3), G=cat(4), J=order, W=w4)
 print("vertices", n, "triangles", sum(len(p[1]) for p in parts), [len(p[1]) for p in parts][:3])
