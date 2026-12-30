@@ -174,6 +174,11 @@ enum SnapshotRunner {
         // `DF_MOVIE_LOOK=0.5,1.5,1`: looks at that point (meters), like at a cursor.
         let look = (DebugOptions.env["DF_MOVIE_LOOK"] ?? "").split(separator: ",").compactMap { Float($0) }
         if look.count == 3 { player.lookTarget = SIMD3(look[0], look[1], look[2]) }
+        // Stickers: `DF_MOVIE_PLAIN=1` leaves out the shadow and the app's own tail wag, and writes where
+        // some joints are in every frame (points.txt: frame, joint, x, y in pixels from the top left).
+        let plain = DebugOptions.env["DF_MOVIE_PLAIN"] == "1"
+        renderer.drawsShadows = !plain
+        var points = ""
         var frame = 0
         for segment in segments {
             if !player.play(state: segment.state, fade: frame == 0 ? 0 : 0.3) { print("no state \(segment.state)") }
@@ -184,14 +189,24 @@ enum SnapshotRunner {
                 if ["walk", "run"].contains(segment.state) { pet.position.x += pet.groundSpeed(for: segment.state) / 30 }
                 pant.update(dt: 1.0 / 30, share: panting, effort: 0, headRoll: pet.headRoll)
                 player.mouth = pant.pose
-                player.advance(1.0 / 30)
+                if plain { player.wagAmplitude = 0 }
+                if !(plain && frame == 0) { player.advance(1.0 / 30) }
                 player.apply()
-                if renderer.groundOffset >= 0 { renderer.keepInView(pet, dt: 1.0 / 30) }
+                if plain {
+                    for name in ["Head", "LidTop.L", "LidTop.R", "Jaw", "Tongue2", "Tail"] {
+                        guard let j = pet.asset.data.index.joint(named: name) else { continue }
+                        let w = pet.modelMatrix * SIMD4(pet.globals[j].position, 1)
+                        let p = renderer.viewPoint(forWorld: SIMD3(w.x, w.y, w.z))
+                        points += "\(frame) \(name) \(p.x * 2) \((size[1] - p.y) * 2)\n"
+                    }
+                }
+                if renderer.groundOffset >= 0, !plain { renderer.keepInView(pet, dt: 1.0 / 30) }
                 let snap = try renderer.snapshot(pixelWidth: Int(size[0] * 2), pixelHeight: Int(size[1] * 2))
                 try writePNG(snap.image, to: folder.appending(path: String(format: "f%05d.png", frame)))
                 frame += 1
             }
         }
+        if plain { try points.write(to: folder.appending(path: "points.txt"), atomically: true, encoding: .utf8) }
         print("movie: \(frame) frames, walk \(pet.groundSpeed(for: "walk")) m/s")
     }
 

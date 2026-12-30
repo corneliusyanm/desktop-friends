@@ -302,6 +302,9 @@ final class StripRenderer {
         }
     }
 
+    /// Off for stickers, which have no ground.
+    var drawsShadows = true
+
     // MARK: Drawing
 
     /// Draws the pets as they are now into the layer's next drawable.
@@ -331,7 +334,7 @@ final class StripRenderer {
 
         encoder.setRenderPipelineState(shadowPipeline)
         encoder.setDepthStencilState(shadowDepth)
-        for pet in pets {
+        for pet in pets where drawsShadows {
             let center = pet.position * SIMD3(1, 0, 1)
                 + simd_quatf(angle: pet.yaw, axis: [0, 1, 0]).act(pet.shadowCenter)
             // Fade the shadow a little while the pet is in the air.

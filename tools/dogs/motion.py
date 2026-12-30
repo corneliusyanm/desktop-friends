@@ -520,6 +520,8 @@ CLIPS = [("Idle", idle, IDLE, True), ("LookAround", look_around, LOOK, True), ("
 own = dict(STYLES.get(S.B["STYLE"], {}))
 CLIPS = [(n, *own.pop(n)) if n in own else (n, *rest) for n, *rest in CLIPS] + [(n, *v) for n, v in own.items()]
 
+if os.environ.get("CLIPS"): exec(compile(open(os.environ["CLIPS"]).read(), os.environ["CLIPS"], "exec")); CLIPS = STICKERS      # other movements for the same dog (tools/stickers)
+
 # --- Write model.bin and model.json (y up: x, z, -y)
 Y = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)
 def quat(m):

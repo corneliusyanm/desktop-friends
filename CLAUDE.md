@@ -246,6 +246,15 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
 - To measure without touching the owner's settings or stats, run the optimized binary with
   `CFFIXED_USER_HOME=<temp folder>` and a settings.json that turns the watcher off.
 
+## WhatsApp stickers (Corgi, 2026-12-30)
+
+- `tools/stickers/make.sh` builds `stickers/Corgi.wastickers` (output folder, not in git) and checks WhatsApp's rules. `poses.py` has the movements
+  (run by `motion.py` through `CLIPS`), `sticker.swift` fits, bounces and outlines the frames, `pack.sh` writes WebP files.
+- Owner's taste: no text, almost no symbols, the Corgi's own face and body must show the feeling. The first version (text, hearts,
+  anger marks, drawn faces) felt "too generic, too AI, too standard".
+- `act` in `poses.py` gives the face more than the app has: gaze, eye size, slanted upper lid (one clean cap over the rim), brows,
+  mouth corners, drooping ears, wink. The app's own Corgi is not changed.
+
 ## M2 to M5 notes
 
 - **Touch (Strip).** Mouse down on a dog starts a gesture: no movement is a click (sit and
