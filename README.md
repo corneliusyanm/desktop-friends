@@ -16,7 +16,7 @@ Needs a Mac with Apple silicon and macOS 15 or later (tested on macOS 27).
 
 ```bash
 xcode-select --install   # only if you don't have Apple's Command Line Tools yet
-git clone REPO_URL
+git clone https://github.com/corneliusyanm/desktop-friends.git
 cd desktop-friends
 make release
 open build/DesktopFriends.app
@@ -53,4 +53,4 @@ All in the paw menu, some under **Settings and Stats**.
 | Quiet Mode, Mute, Volume | Sound |
 | Open at login | On or off |
 
-Bark sounds are CC0, see [ASSETS.md](ASSETS.md).
+Code and dogs: [MIT](LICENSE). Bark sounds: CC0, see [ASSETS.md](ASSETS.md).
