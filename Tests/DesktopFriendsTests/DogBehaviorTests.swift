@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import DesktopFriends
 
@@ -26,7 +27,7 @@ struct DogBehaviorTests {
     @Test func startsIdleAndMovesOnByItself() {
         var dog = Self.dog()
         #expect(dog.state == .idle)
-        let seen = Self.run(&dog, seconds: 300)
+        let seen = Self.run(&dog, seconds: 1800)
         #expect(seen.count > 5)
         #expect(seen.contains(.wander))
     }
@@ -52,9 +53,12 @@ struct DogBehaviorTests {
         while dog.state != .wander { dog.update(dt: 0.1, context: Self.day) }
         let target = try! #require(dog.targetX)
         let start = dog.x
-        dog.update(dt: 1, context: Self.day)
-        if dog.state == .wander {
-            #expect(abs(abs(dog.x - start) - Self.speeds.walk) < 0.001)
+        // It may turn on the spot first, then moves at its own pace.
+        while dog.state == .wander, dog.x == start { dog.update(dt: 0.05, context: Self.day) }
+        let moving = dog.x
+        dog.update(dt: 0.5, context: Self.day)
+        if dog.state == .wander, dog.look.animation == "walk" {
+            #expect(abs(abs(dog.x - moving) - Self.speeds.walk * dog.look.pace * 0.5) < 0.001)
             #expect(dog.facingRight == (target > start))
         }
         Self.run(&dog, seconds: 60)
@@ -66,7 +70,7 @@ struct DogBehaviorTests {
         var crossed = false
         for seed in UInt64(1)...30 where !crossed {
             var dog = Self.dog(seed: seed, x: 0.9)
-            for _ in 0..<3000 {
+            for _ in 0..<20_000 {
                 dog.update(dt: 0.1, context: open)
                 if dog.x > 1.05 { crossed = true; break }
                 #expect(dog.x >= -1)
@@ -168,10 +172,12 @@ struct DogBehaviorTests {
         #expect(other.state != .lookAtCursor)
     }
 
-    @Test func hoverAlwaysGetsALook() {
-        var dog = Self.dog(curiosity: 0)
-        dog.handle(.cursorNear(true), context: Self.day)
-        #expect(dog.state == .idle)  // not curious: ignores a cursor that is only near
+    @Test func onlyCuriousDogsCareAboutTheCursor() {
+        var aloof = Self.dog(curiosity: 0)  // the Shiba
+        aloof.handle(.cursorNear(true), context: Self.day)
+        aloof.handle(.hovered, context: Self.day)
+        #expect(aloof.state == .idle)
+        var dog = Self.dog(curiosity: 0.1)
         dog.handle(.hovered, context: Self.day)
         #expect(dog.state == .lookAtCursor)
         #expect(dog.look.attention == .cursor)
@@ -294,7 +300,7 @@ struct DogSocialTests {
         #expect(dog.state == .sleep)
         dog.handle(.wake, context: Self.day)
         #expect(dog.state == .idle)
-        let seen = DogBehaviorTests.run(&dog, seconds: 120)
+        let seen = DogBehaviorTests.run(&dog, seconds: 1800)
         #expect(seen.contains(.wander) || seen.contains(.run) || seen.contains(.sit))
     }
 
@@ -324,10 +330,102 @@ struct DogSocialTests {
         var context = Self.day
         context.cursorX = 2
         var best: Float = -2
-        for _ in 0..<1200 {
+        for _ in 0..<36_000 {
             dog.update(dt: 0.1, context: context)
             best = max(best, dog.x)
         }
         #expect(best > 1.2)
+    }
+}
+
+/// The real dogs, a simulated working day at a time: how they spend it, and that they differ.
+struct DogDayTests {
+    struct Day {
+        var share: [String: Double] = [:]
+        var looks: [String: Double] = [:]
+        var walks = 0, turnsBack = 0
+        var walkStarts: [Double] = []
+        var together = 0.0
+        var overlap = 0.0
+    }
+
+    static let ids = ["shiba", "golden", "corgi"]
+
+    /// Three dogs on one 6.6 m strip for `hours`, with the numbers the app uses.
+    static func simulate(_ level: Liveliness, hours: Double, seed: UInt64) throws -> [String: Day] {
+        var dogs: [DogBehavior] = [], days: [String: Day] = [:]
+        for (i, id) in ids.enumerated() {
+            let pet = try PetDefinition.load(from: PetDefinitionTests.resources.appending(path: "Pets/\(id)/pet.json"))
+            let habits = try #require(pet.habits?[level.rawValue])
+            dogs.append(DogBehavior(personality: pet.personality, speeds: .init(walk: 0.42, run: 1.4, trot: 0.5), habits: habits,
+                                    quirks: pet.quirks ?? [], x: Float(i - 1) * 2, seed: seed &* 31 &+ UInt64(i)))
+            days[id] = Day()
+        }
+        let dt = 0.1, steps = Int(hours * 3600 / dt)
+        var lastWay: [Bool?] = [nil, nil, nil], lastWalk = [0.0, 0.0, 0.0]
+        for step in 0..<steps {
+            let moves = dogs.map { $0.state == .wander || $0.state == .run }
+            for i in dogs.indices {
+                var context = DogContext(walkable: -2.85...2.85, hour: 14)
+                context.others = dogs.indices.filter { $0 != i }.map { dogs[$0].x }
+                context.moving = dogs.indices.filter { $0 != i && moves[$0] }.count
+                context.resting = dogs.indices.filter { $0 != i && (dogs[$0].state == .lie || dogs[$0].state == .sleep) }.map { dogs[$0].x }
+                let before = dogs[i].state
+                dogs[i].update(dt: dt, context: context)
+                let now = dogs[i].state, id = ids[i], time = Double(step) * dt
+                days[id]!.share[now.rawValue, default: 0] += 1 / Double(steps)
+                days[id]!.looks[dogs[i].look.animation, default: 0] += 1 / Double(steps)
+                if now == .wander, before != .wander {
+                    days[id]!.walks += 1
+                    days[id]!.walkStarts.append(time)
+                    if let last = lastWay[i], last != dogs[i].facingRight, time - lastWalk[i] < 15 { days[id]!.turnsBack += 1 }
+                    lastWay[i] = dogs[i].facingRight
+                }
+                if now == .wander { lastWalk[i] = time }
+                let still: Set<DogState> = [.idle, .sit, .lie, .sleep]
+                if still.contains(now), dogs[i].timeInState > 3,
+                   dogs.indices.contains(where: { $0 != i && still.contains(dogs[$0].state) && dogs[$0].timeInState > 3 && abs(dogs[$0].x - dogs[i].x) < 0.6 }) {
+                    days[id]!.overlap += 1 / Double(steps)
+                }
+                if moves[i], moves.filter({ $0 }).count > 1 { days[id]!.together += 1 / Double(steps) }
+            }
+        }
+        return days
+    }
+
+    @Test(arguments: Liveliness.allCases) func calmAndDifferent(_ level: Liveliness) throws {
+        let days = try Self.simulate(level, hours: 8, seed: 5)
+        for id in Self.ids {
+            let d = days[id]!, s = { (k: String) in Int(((d.share[k] ?? 0) * 100).rounded()) }
+            #expect(d.overlap < 0.01, "\(id) sat on another dog \(d.overlap)")
+            print("DAY \(level.rawValue) \(id): moving \(String(format: "%.1f", ((d.share["wander"] ?? 0) + (d.share["run"] ?? 0)) * 100))% stand \(s("idle")) sit \(s("sit")) lie \(s("lie")) sleep \(s("sleep")) | walks/10min \(String(format: "%.1f", Double(d.walks) / 48)) back \(d.turnsBack) together \(String(format: "%.1f", d.together * 100))% | \(d.looks.filter { $0.value > 0.004 }.sorted { $0.value > $1.value }.map { "\($0.key) \(Int(($0.value * 100).rounded()))" }.joined(separator: " "))")
+        }
+        let moving = Self.ids.map { (days[$0]!.share["wander"] ?? 0) + (days[$0]!.share["run"] ?? 0) }
+        #expect(moving.allSatisfy { $0 < (level == .active ? 0.12 : 0.06) })  // it was 16 to 20%, with a walk every 12 s
+        #expect(moving[0] < moving[1] && moving[1] < moving[2])  // Shiba calmest, Corgi busiest
+        #expect((days["shiba"]!.share["lookAtCursor"] ?? 0) == 0)
+        #expect((days["golden"]!.looks["smile"] ?? 0) > 0.2)  // sits and smiles at you
+        #expect((days["corgi"]!.looks["wiggle"] ?? 0) > 0.01)
+        #expect((days["corgi"]!.looks["sploot"] ?? 0) > 0.1)
+    }
+
+    @Test func chillWalksLessThanActive() throws {
+        let active = try Self.simulate(.active, hours: 6, seed: 9), chill = try Self.simulate(.chill, hours: 6, seed: 9)
+        for id in Self.ids { #expect(chill[id]!.walks < active[id]!.walks, "\(id)") }
+    }
+
+    @Test func dogsDoNotStartWalkingTogether() throws {
+        let days = try Self.simulate(.active, hours: 8, seed: 21)
+        let a = days["golden"]!.walkStarts, b = days["corgi"]!.walkStarts
+        let close = a.filter { t in b.contains { abs($0 - t) < 2 } }.count
+        #expect(Double(close) < Double(a.count) * 0.12)
+    }
+}
+
+struct DogsEnergySettingTests {
+    @Test func oldAndOddSettingsFilesStayActive() throws {
+        #expect(try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8)).dogsEnergy == .active)
+        #expect(try JSONDecoder().decode(AppSettings.self, from: Data(#"{"dogsEnergy": "chill"}"#.utf8)).dogsEnergy == .chill)
+        #expect(try JSONDecoder().decode(AppSettings.self, from: Data(#"{"dogsEnergy": "??", "dogSize": 0.8}"#.utf8)).dogSize == 0.8)
     }
 }

@@ -106,16 +106,27 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
 - **Ground speed.** Walk and run speeds come from the clips: planted paws in an in-place cycle
   slide back at exactly the speed the pet should move (`ModelData.groundSpeed`). Shiba: walk
   0.33 m/s, run 1.09 m/s. `walkSpeed` or `runSpeed` in pet.json override it.
-- **Behavior.** `DogBehavior` is a state machine over `DogState` (idle, wander, run, sit, lie,
-  sleep, lookAtCursor, happy, bark, alert, dragged, falling). Autonomous flow: idle picks wander
-  (most), run (zoomies), sit or lie by personality; walks end in idle or sit; sit leads to idle
-  or lie; lie leads to sleep when tired or at night. Energy drains in about 20 minutes awake
-  (2.5x faster 22:00 to 06:00, faster when running or after 30 minutes without interaction)
-  and refills while sleeping. Events: cursor near (curious dogs stop and watch, then return to
-  their posture), click (sit and look at you; wakes a sleeper), double click (bark), petted
-  (happy), drag and drop (dragged, falling, lands happy), watcher alert on and off. Each state
-  sets its frame rate: 30 moving, 15 idle and sitting, 10 lying, 6 sleeping; 30 while poses
-  still blend. `DF_FORCE_STATE` holds one state for measurements.
+- **Behavior.** `DogBehavior` is a state machine over `DogState` (idle, wander, run, sit, lie, sleep,
+  lookAtCursor, happy, bark, alert, dragged, falling). Rewritten 2026-12-30, because the dogs walked too much,
+  turned back all the time and looked alike. A dog stays in one posture for a long block; which one comes
+  next follows the shares in `habits` (weight = share / typical length). Inside a block `pickLook` changes the
+  look (plain, or one of the pet's `quirks`). Walks come from the dog's own timer (`walkIn`), go toward
+  something (cursor, friend, favorite spot, or further the same way), wait when another dog is walking (80%),
+  never turn back within 20 s, and start with a turn on the spot. Energy drains in about 20 minutes awake and
+  refills while sleeping; tired dogs and night mean more sleep. Events: cursor near (by curiosity, 0 = never),
+  click, double click, petted, drag and drop, watcher alert. Each state sets its frame rate: 30 moving, 15 idle
+  and sitting, 10 lying, 6 sleeping. `DF_FORCE_STATE` holds one state for measurements.
+- **Dogs' Energy** (owner's option): `settings.dogsEnergy`, active (default) or chill. Each pet.json has `habits` for both:
+  shares per posture, walks per 10 min, distance, legs, trot share, zoomies per hour, pace, calm (block length). The
+  shares are weights, tuned until the simulated day came out right, so they are not the final percentages.
+- **Quirks** in pet.json: a look inside a posture with weight, seconds, `face` (0 side on, 0.6 usual, 2.75 facing you,
+  -1.9 back to you), `gaze`, `wag`, `rest` (pause before it repeats), `quick` (30 fps). The direction is picked per block.
+- **Pace.** `DogLook.pace` slows the walk clip and the ground speed together, so paws do not slide. `PosePlayer.tempo`
+  gives each dog its own speed for everything in place, so two dogs never breathe in step.
+- **Breed characters (owner's wish).** Shiba: chillest, ignores the cursor. Golden: sits facing you and smiles
+  (`smile`), gives a paw, seeks company. Corgi: busiest, shows its back and wiggles (`wiggle`), sploots (`sploot`).
+- **Checking behavior.** `DogDayTests` simulates 8 hours of the three real dogs and prints a DAY line per dog.
+  `DF_SNAPSHOT=<folder> DF_SCENE=60` films them living together with the real behavior (options in `SnapshotRunner`).
 - **Strips and the Dock.** Default ground is the top of the Dock (`visibleFrame.minY`, which
   also leaves out a Dock on the side). The strip reaches 12 pt below the ground line, into the
   Dock, so front paws are not cut off when a dog turns to face you. Option "Walk on Screen
@@ -161,10 +172,9 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   sides, cheek edges, throat and two chest patches, tan lower legs, lean body, sturdy legs and
   paws. When it sits or lies, the back feet lie flat up to the heel (`flat`, `HEEL` in breeds.py);
   upright feet tore the skin, because long legs have no room to fold under a slim body.
-- Breeds move differently: `STYLES` in `motion.py` replaces clips per breed. The Shiba trots
-  (diagonal pairs), folds its ears out sideways when happy ("airplane ears"), gives side-eye, pants
-  little, complains when held, sleeps curled up, and sometimes cleans a paw like a cat when it sits
-  (`personality.sitHabit`, state `sitHabit`).
+- Breeds move differently: `STYLES` in `motion.py` replaces or adds clips per breed (all have a `Trot`). The
+  Shiba folds its ears out sideways when happy ("airplane ears"), gives side-eye, pants
+  little, complains when held, sleeps curled up, and sometimes cleans a paw like a cat when it sits (a quirk, state `sitHabit`).
 - Third one: the Golden (`Resources/Pets/golden`, since 2026-12-29). Big tufts are in the shape
   (`feathers`), the fine combed hair is drawn per pixel by the shader (`hairStrands`), which costs no
   memory. Sculpted strands looked like wrinkled skin and belly tufts like teats: do not retry that.
@@ -203,7 +213,7 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   are added.
 - Live check with the rebuilt Shiba and Golden plus the Corgi, laptop and 5120 px monitor: 211 to 212 MB, 1.8% CPU
   idle, 2.8% walking. The dogs before them measured 206 to 211 MB in the same setup, so most of it is the big
-  screen. Over the 200 MB budget; the owner decides (item 39).
+  screen. Over the 200 MB budget; the owner accepted it (item 39). With the calmer behavior: 1.5% CPU on average.
   Model files are memory mapped: vertices, triangles and frames are read from the file, not copied.
 - `personality.bounce` must stay 0 for our own dogs: it lifts the whole dog, paws included.
 - To measure without touching the owner's settings or stats, run the optimized binary with
@@ -246,22 +256,20 @@ access: `DF_SNAPSHOT=/tmp/snap` (PNGs plus hit-area checks) and `DF_BENCH=1` (CP
   asking that browser again and show a hint in the menu.
 - **Quiet mode** only silences `SoundPlayer`; dogs still react. Sounds: `sounds.bark` in
   pet.json names a file in `Resources/Sounds/`; a missing file is silent.
-- **Other dogs.** `DogContext.others` and `.resting` carry the other dogs' positions. Walk
-  targets avoid them, a walking dog stops short of a dog ahead, standing or sitting dogs closer
-  than 0.55 m step apart, visits end in a sniff or play bow, and a dog about to lie down may
-  first walk next to a resting one.
+- **Other dogs.** `DogContext.others`, `.resting` and `.moving` carry what the other dogs do. Dogs keep
+  `DogBehavior.gap` (0.8 m): walk targets avoid them, a walking dog stops short of a dog ahead, one of two that
+  are too close steps aside, visits end in a sniff or play bow, and friendly dogs may lie down next to a resting one.
 - **Breed shapes** (pet.json): `shape` (always-on joint turns: Golden ear fold and hanging
   tail), `sizes` (joint size factors: Corgi ears 1.35, tail 0.45), `stretch` (whole body).
 - **Optional looks.** `playBow` and `eat` states fall back to `idle` on pets that lack them
   (`DogController.show`). Treats use the model's Eating clip.
-- **Cursor awareness.** A dog that is hovered always looks; one that is only near looks by
-  curiosity. Looking lasts 5 to 12 s, then a 30 s pause, so a parked cursor cannot freeze a
-  dog. `DogContext.cursorX` is set while the cursor is low on the dog's screen; affectionate
-  dogs walk to it.
+- **Cursor awareness.** A dog looks at a near cursor by chance (`curiosity`: Golden 0.4, Corgi 0.15, Shiba 0), then not
+  again for 30 to 90 s. Hovering gets a look from all but the Shiba. Looking lasts 4 to 9 s. `DogContext.cursorX` is
+  set while the cursor is low on the dog's screen; affectionate dogs may walk to it.
 - **Menu status.** `AppModel.refresh` builds the watcher status line and today's numbers; the
   watcher calls `onChange` on escalation steps, when a break ends, and once a minute.
-- **Personality** (pet.json): restfulness, zoomies, roaming, sleepiness, curiosity, affection
-  (walks to the cursor, gains more from petting), bounce (trot), drama (bark size).
+- **Personality** (pet.json): sleepiness, curiosity, affection (walks to the cursor and friends, gains more from
+  petting), bounce (trot), drama (bark size). How the day is spent is in `habits`, see Behavior.
 - **Focus and greeting.** `AppModel` runs `FocusTimer`; dogs get `.nap` (lie, then sleep until
   `.wake`) and a `.greet` at the end. `WatcherController.checkReturn` uses
   `CGEventSource.secondsSinceLastEventType` (no permission) and greets after 10 minutes away.

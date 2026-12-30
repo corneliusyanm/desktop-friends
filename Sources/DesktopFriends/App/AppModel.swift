@@ -151,6 +151,14 @@ final class AppModel {
         revision += 1
     }
 
+    var dogsEnergy: Liveliness { settings.settings.dogsEnergy }
+
+    func setDogsEnergy(_ level: Liveliness) {
+        settings.update { $0.dogsEnergy = level }
+        overlay?.energyChanged()
+        revision += 1
+    }
+
     /// Every dog the app has, shown or hidden.
     @ObservationIgnored private(set) lazy var allPets: [(id: String, name: String)] = {
         guard let folder = DebugOptions.resources?.appending(path: "Pets"),

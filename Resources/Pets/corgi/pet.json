@@ -11,7 +11,8 @@
       "introAfter": {
         "sit": "SitUp",
         "lie": "LieUp",
-        "sleep": "LieUp"
+        "sleep": "LieUp",
+        "sploot": "LieUp"
       }
     },
     "lookAround": {
@@ -28,20 +29,23 @@
     },
     "sit": {
       "clip": "Sit",
-      "intro": "SitDown"
+      "intro": "SitDown",
+      "introAfter": {}
     },
     "lie": {
       "clip": "Lie",
       "intro": "LieDown",
       "introAfter": {
         "sit": "SitToLie",
-        "sleep": "WakeUp"
+        "sleep": "WakeUp",
+        "sploot": ""
       }
     },
     "sleep": {
       "clip": "Sleep",
       "introAfter": {
-        "lie": "FallAsleep"
+        "lie": "FallAsleep",
+        "sploot": "FallAsleep"
       }
     },
     "happy": {
@@ -68,6 +72,27 @@
     "land": {
       "clip": "Land",
       "loop": false
+    },
+    "trot": {
+      "clip": "Trot"
+    },
+    "wiggle": {
+      "clip": "Wiggle",
+      "introAfter": {
+        "sit": "SitUp",
+        "lie": "LieUp",
+        "sleep": "LieUp",
+        "sploot": "LieUp"
+      }
+    },
+    "sploot": {
+      "clip": "Sploot",
+      "intro": "LieDown",
+      "introAfter": {
+        "sit": "SitToLie",
+        "sleep": "WakeUp",
+        "lie": ""
+      }
     }
   },
   "poses": {},
@@ -109,16 +134,118 @@
     ]
   },
   "personality": {
-    "restfulness": 0.3,
-    "zoomies": 0.55,
-    "roaming": 0.7,
     "sleepiness": 0.4,
-    "curiosity": 0.7,
-    "affection": 0.5,
-    "bounce": 0.0,
+    "curiosity": 0.15,
+    "affection": 0.4,
     "drama": 1.0
   },
   "sounds": {
     "bark": "bark-corgi.wav"
-  }
+  },
+  "habits": {
+    "active": {
+      "stand": 10,
+      "sit": 22,
+      "lie": 52,
+      "sleep": 14,
+      "walks": 21,
+      "distance": [
+        0.6,
+        1.8
+      ],
+      "legs": 3,
+      "trot": 0.35,
+      "zoomies": 1,
+      "pace": 0.75,
+      "calm": 0.75
+    },
+    "chill": {
+      "stand": 6,
+      "sit": 22,
+      "lie": 56,
+      "sleep": 20,
+      "walks": 5,
+      "distance": [
+        0.6,
+        1.4
+      ],
+      "legs": 2,
+      "trot": 0.15,
+      "zoomies": 0.2,
+      "pace": 0.6,
+      "calm": 1.2
+    }
+  },
+  "quirks": [
+    {
+      "animation": "wiggle",
+      "posture": "idle",
+      "weight": 0.9,
+      "seconds": [
+        5,
+        10
+      ],
+      "face": -1.9,
+      "gaze": true,
+      "wag": 0.5,
+      "quick": true,
+      "rest": 45
+    },
+    {
+      "animation": "idle",
+      "posture": "idle",
+      "weight": 0.4,
+      "seconds": [
+        5,
+        10
+      ],
+      "face": -1.9,
+      "wag": 0.4
+    },
+    {
+      "animation": "playBow",
+      "posture": "idle",
+      "weight": 0.12,
+      "seconds": [
+        2.4,
+        3.6
+      ],
+      "wag": 0.9,
+      "quick": true,
+      "rest": 120
+    },
+    {
+      "animation": "sit",
+      "posture": "sit",
+      "weight": 0.8,
+      "seconds": [
+        10,
+        25
+      ],
+      "face": -2.2,
+      "wag": 0.3
+    },
+    {
+      "animation": "sploot",
+      "posture": "lie",
+      "weight": 1.6,
+      "seconds": [
+        20,
+        50
+      ],
+      "face": -1.9,
+      "wag": 0.2
+    },
+    {
+      "animation": "sploot",
+      "posture": "lie",
+      "weight": 0.7,
+      "seconds": [
+        20,
+        40
+      ],
+      "face": 0.5,
+      "wag": 0.2
+    }
+  ]
 }

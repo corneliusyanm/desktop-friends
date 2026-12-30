@@ -118,6 +118,12 @@ private struct GeneralSettings: View {
                     Toggle("Show \(pet.name)", isOn: Binding(get: { model.isShown(pet.id) }, set: { model.setShown(pet.id, $0) }))
                 }
             }
+            Section {
+                Picker("Dogs' Energy", selection: Binding(get: { model.dogsEnergy }, set: { model.setDogsEnergy($0) })) {
+                    Text("Active").tag(Liveliness.active)
+                    Text("Chill: walk less and slower, rest more").tag(Liveliness.chill)
+                }
+            }
             Section("Dog size on each screen") {
                 ForEach(model.screenNames, id: \.self) { screen in
                     LabeledContent("\(screen), \(Int((model.dogSize(onScreen: screen) * 100).rounded()))%") {

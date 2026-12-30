@@ -21,13 +21,18 @@ final class DogController {
     private var trotTime: Double = 0
     private var animation = ""
 
-    init(pet: Pet, x: Float, seed: UInt64) {
+    init(pet: Pet, x: Float, seed: UInt64, liveliness: Liveliness = .active) {
         self.pet = pet
         player = PosePlayer(pet: pet)
         behavior = DogBehavior(
             personality: pet.definition.personality,
-            speeds: .init(walk: pet.groundSpeed(for: "walk"), run: pet.groundSpeed(for: "run")),
+            speeds: .init(walk: pet.groundSpeed(for: "walk"), run: pet.groundSpeed(for: "run"),
+                          trot: pet.definition.states["trot"] == nil ? nil : pet.groundSpeed(for: "trot")),
+            habits: pet.definition.habits?[liveliness.rawValue] ?? .init(), quirks: pet.definition.quirks ?? [],
             x: x, seed: seed)
+        // Every dog breathes and looks around at its own speed, so two never move in step.
+        player.tempo = Double.random(in: 0.9...1.08)
+        yaw = DogBehavior.yaw(facingRight: behavior.facingRight, face: behavior.look.faceViewer)
         if let forced = DebugOptions.forcedState { behavior.force(forced) }
         show(dt: 0)
     }
@@ -76,6 +81,11 @@ final class DogController {
         show(dt: dt)
     }
 
+    /// The "Dogs' Energy" setting changed.
+    func setLiveliness(_ level: Liveliness) {
+        behavior.setHabits(pet.definition.habits?[level.rawValue] ?? .init())
+    }
+
     /// Moves the dog by `dx` meters, walk target included (used when it changes display).
     func shift(by dx: Float) {
         behavior.shift(by: dx)
@@ -93,6 +103,7 @@ final class DogController {
             animation = look.animation
         }
 
+        player.pace = Double(look.pace)
         player.sway += ((behavior.state == .dragged ? 1 : 0) - player.sway) * min(1, Float(dt) * 4)
         // Two quick head tosses per bark.
         let t = Float(behavior.timeInState)
@@ -109,10 +120,9 @@ final class DogController {
 
         // Side on while walking; partly toward the viewer when resting or paying attention.
         // Turning around passes through facing the viewer, which looks friendlier.
-        let base: Float = behavior.facingRight ? 0 : -.pi
-        let towardViewer: Float = behavior.facingRight ? -1 : 1
-        let target = base + towardViewer * 0.55 * look.faceViewer
-        yaw += (target - yaw) * min(1, Float(dt) * 6)
+        let target = DogBehavior.yaw(facingRight: behavior.facingRight, face: look.faceViewer)
+        let most = DogBehavior.turnSpeed * Float(dt)
+        yaw += min(max((target - yaw) * min(1, Float(dt) * 6), -most), most)
 
         // A few happy bounces.
         var bounce: Float = 0

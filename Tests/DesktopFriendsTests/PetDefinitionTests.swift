@@ -16,10 +16,14 @@ struct PetDefinitionTests {
             .sorted()
     }
 
-    @Test func petsWithASitHabitHaveTheMove() throws {
+    @Test func habitsAndQuirksAreComplete() throws {
         for id in try Self.petIDs() {
             let pet = try PetDefinition.load(from: Self.resources.appending(path: "Pets/\(id)/pet.json"))
-            if pet.personality.sitHabit > 0 { #expect(pet.states["sitHabit"] != nil, "\(id)") }
+            for level in Liveliness.allCases { #expect(pet.habits?[level.rawValue] != nil, "\(id): no habits for \(level)") }
+            for quirk in pet.quirks ?? [] {
+                #expect(pet.states[quirk.animation] != nil, "\(id): no look \(quirk.animation)")
+                #expect(["idle", "sit", "lie"].contains(quirk.posture) && quirk.seconds.count == 2, "\(id): \(quirk.animation)")
+            }
         }
     }
 

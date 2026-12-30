@@ -1,5 +1,10 @@
 import Foundation
 
+/// The owner's "Dogs' Energy" setting.
+enum Liveliness: String, Codable, CaseIterable, Sendable {
+    case active, chill
+}
+
 /// Everything a dog can be doing.
 enum DogState: String, CaseIterable, Sendable {
     case idle, wander, run, sit, lie, sleep, lookAtCursor, happy, bark, alert, dragged, falling
@@ -49,6 +54,8 @@ struct DogContext: Equatable, Sendable {
     var others: [Float] = []
     /// The cursor's x while it is near this strip.
     var cursorX: Float?
+    /// How many other dogs are walking or running now.
+    var moving = 0
     /// Where other dogs are lying or sleeping (good spots for a nap side by side).
     var resting: [Float] = []
 }
@@ -59,7 +66,7 @@ struct DogLook: Equatable, Sendable {
     var animation: String
     /// Look at the cursor or at the viewer, or straight ahead.
     var attention: Attention
-    /// 0 = side on, 1 = turned toward the viewer by the usual amount.
+    /// 0 = side on, 1 = turned toward the viewer a bit, 2.75 = facing you, -2.75 = back to you.
     var faceViewer: Float
     /// Tail wag strength 0...1 (also sets the speed).
     var wag: Float
@@ -67,6 +74,8 @@ struct DogLook: Equatable, Sendable {
     var framesPerSecond: Int
     /// Ears perked (watching you on a blocked site).
     var earsUp = false
+    /// Clip speed for walking animations; the ground speed follows, so paws do not slide.
+    var pace: Float = 1
 
     enum Attention: Equatable, Sendable {
         case none, cursor, viewer
@@ -76,14 +85,29 @@ struct DogLook: Equatable, Sendable {
 /// One dog's behavior as plain logic: no rendering, no wall clock, seeded random numbers,
 /// so every transition can be unit tested. The controller feeds it time and events and
 /// reads back its position and `look`.
+///
+/// Rhythm: a dog spends long blocks in one posture (stand, sit, lie, sleep), picked so the shares
+/// in `Habits` come out. Inside a block it changes its look every now and then (its quirks), so
+/// staying in place is not boring. Walks come from the dog's own timer, not from the postures, and
+/// always go somewhere: a favorite spot, a friend, the cursor, or a bit further the same way.
 struct DogBehavior {
+    typealias Habits = PetDefinition.Habits
+    typealias Quirk = PetDefinition.Quirk
+
     struct Speeds: Equatable, Sendable {
         var walk: Float
         var run: Float
+        var trot: Float?
     }
+
+    /// Dogs keep about this far apart (meters, center to center).
+    static let gap: Float = 0.8
+    static let trotPace: Float = 0.8, runPace: Float = 0.85
 
     let personality: PetDefinition.Personality
     let speeds: Speeds
+    private(set) var habits: Habits
+    let quirks: [Quirk]
 
     private(set) var state: DogState = .idle
     private(set) var timeInState: Double = 0
@@ -97,8 +121,10 @@ struct DogBehavior {
     private(set) var energy: Double = 1
     /// Seconds since anyone clicked, petted or dragged this dog.
     private(set) var secondsSinceInteraction: Double = 0
-    /// Which idle animation the current idle uses (idle, lookAround, sniff).
-    private(set) var idleVariant = "idle"
+    /// The look inside the current posture (idle, lookAround, sniff, or a quirk's animation).
+    private(set) var variant = "idle"
+    /// How far it is turned to the viewer while it stays put (see `DogLook.faceViewer`).
+    private(set) var face: Float = 0.6
     /// 0...1. Petting raises it; it drifts back to 0.5. Happier dogs wag more.
     private(set) var happiness: Double = 0.5
 
@@ -109,8 +135,11 @@ struct DogBehavior {
     private var alertActive = false
     private var watchingViewer = false
     private var landed = false
-    /// This time it does its own little thing while sitting.
-    private var doingHabit = false
+    private var quirk: Quirk?
+    /// Time left in the current posture. The posture's looks change inside it.
+    private var blockLeft: Double = 0
+    /// What to do when the current short stop is over.
+    private var planned: DogState?
     /// Sitting and staring (watcher step two), not just standing alert.
     private var staring = false
     /// What to do on reaching the walk target, when it is not the usual idle or sit.
@@ -122,14 +151,43 @@ struct DogBehavior {
     /// Seconds until a cursor that is merely near can catch this dog's eye again.
     private var lookCooldown: Double = 0
     private var eating = false
+    /// Seconds (awake) until it feels like walking, and until a sudden run.
+    private var walkIn: Double = 0
+    private var runIn: Double = .infinity
+    private var legsLeft = 0
+    private var trotting = false
+    /// Seconds since it last walked. Soon after, it does not turn back.
+    private var sinceWalk: Double = 1000
+    /// Turning on the spot before a walk (seconds left).
+    private var turning: Double = 0
+    /// A spot it likes for a while.
+    private var favorite: Float?
+    private var favoriteFor: Double = 0
+    /// Tricks it did a moment ago, with the seconds until it may do them again.
+    private var resting: [String: Double] = [:]
     private var rng: SeededRandom
 
-    init(personality: PetDefinition.Personality, speeds: Speeds, x: Float = 0, seed: UInt64) {
+    init(personality: PetDefinition.Personality, speeds: Speeds, habits: Habits = Habits(), quirks: [Quirk] = [],
+         x: Float = 0, seed: UInt64) {
         self.personality = personality
         self.speeds = speeds
+        self.habits = habits
+        self.quirks = quirks
         self.x = x
         rng = SeededRandom(seed: seed)
         stateLength = rng.uniform(2...4)
+        facingRight = rng.chance(0.5)
+        blockLeft = stateLength
+        scheduleWalk(first: true)
+        scheduleRun()
+    }
+
+    /// The energy setting changed.
+    mutating func setHabits(_ new: Habits) {
+        guard new != habits else { return }
+        habits = new
+        scheduleWalk(first: true)
+        scheduleRun()
     }
 
     // MARK: Events
@@ -140,10 +198,13 @@ struct DogBehavior {
             cursorIsNear = near
             if near {
                 cursorLeftAt = nil
-                let calm: [DogState] = [.idle, .wander, .sit, .lie]
-                if calm.contains(state), lookCooldown <= 0, rng.chance(0.3 + personality.curiosity * 0.7) {
-                    postureBeforeLook = state == .wander ? .idle : state
-                    enter(.lookAtCursor, length: rng.uniform(5...10), context: context)
+                let calm: [DogState] = [.idle, .sit, .lie]
+                if calm.contains(state), lookCooldown <= 0 {
+                    lookCooldown = rng.uniform(30...90)
+                    if rng.chance(personality.curiosity) {
+                        postureBeforeLook = state
+                        enter(.lookAtCursor, length: rng.uniform(4...9), context: context)
+                    }
                 }
             } else if state == .lookAtCursor {
                 cursorLeftAt = timeInState
@@ -151,7 +212,7 @@ struct DogBehavior {
         case .hovered:
             cursorIsNear = true
             cursorLeftAt = nil
-            if [.idle, .wander, .sit, .lie].contains(state) {
+            if personality.curiosity > 0, [.idle, .wander, .sit, .lie].contains(state) {
                 postureBeforeLook = state == .wander ? .idle : state
                 enter(.lookAtCursor, length: rng.uniform(6...12), context: context)
             }
@@ -161,7 +222,9 @@ struct DogBehavior {
                 enter(.idle, context: context)
             } else if ![.dragged, .falling, .alert].contains(state) {
                 watchingViewer = true
-                enter(.sit, length: rng.uniform(4...7), context: context)
+                enter(.sit, length: rng.uniform(5...9), context: context)
+                // A dog with its own way of sitting for you (the Golden's smile) does that.
+                if let own = quirks.first(where: { $0.posture == "sit" && $0.gaze == true }) { show(own) }
             }
         case .doubleClicked:
             interacted()
@@ -224,6 +287,17 @@ struct DogBehavior {
         updateEnergy(dt: dt, context: context)
         happiness += (0.5 - happiness) * min(1, dt / 600)
         lookCooldown = max(0, lookCooldown - dt)
+        sinceWalk += dt
+        if state != .sleep {
+            walkIn -= dt * (Self.isNight(context.hour) ? 0.3 : 1)
+            runIn -= dt
+        }
+        for (trick, left) in resting { resting[trick] = left > dt ? left - dt : nil }
+        favoriteFor -= dt
+        if favoriteFor <= 0 {
+            favoriteFor = rng.uniform(600...1500)
+            favorite = Float(rng.uniform(Double(context.walkable.lowerBound)...Double(context.walkable.upperBound)))
+        }
 
         switch state {
         case .wander, .run:
@@ -246,34 +320,16 @@ struct DogBehavior {
             // Ends when the cursor has been gone for a moment, or after a while even if it
             // stays (a cursor parked near the Dock must not freeze the dog).
             if let left = cursorLeftAt, timeInState - left > 1.5 {
-                enter(postureBeforeLook == .idle ? .idle : postureBeforeLook, context: context)
+                enter(postureBeforeLook, length: rng.uniform(8...20), keepFace: true, context: context)
             } else if timeInState >= stateLength {
-                lookCooldown = 30
-                enter(postureBeforeLook == .idle ? .idle : postureBeforeLook, context: context)
+                enter(postureBeforeLook, length: rng.uniform(8...20), keepFace: true, context: context)
             }
-        case .idle, .sit, .lie, .sleep, .happy, .bark:
-            // Too close to another dog while standing or sitting: step aside. (A dog that is
-            // lying down stays put; the other one moves.)
-            if state == .idle || state == .sit, !watchingViewer,
-               let other = context.others.first(where: { abs($0 - x) < 0.55 }) {
-                let spot = min(max(x + (x >= other ? 0.7 : -0.7), context.walkable.lowerBound), context.walkable.upperBound)
-                if abs(spot - x) > 0.1, abs(spot - other) > abs(x - other) {
-                    walk(to: spot, then: .idle, running: false, context: context)
-                    break
-                }
-            }
+        case .happy, .bark:
             if timeInState >= stateLength {
-                let before = state
-                let chosen = next(context: context)
-                // next() may have started a walk itself (visits); then there is nothing to enter.
-                if state != before { break }
-                // Sometimes walk over and lie down next to a dog that is already resting.
-                if chosen == .lie, !napping, let buddy = context.resting.first(where: { abs($0 - x) > 0.8 }), rng.chance(0.5) {
-                    walk(to: buddy + (x < buddy ? -0.62 : 0.62), then: .lie, running: false, context: context)
-                } else {
-                    enter(chosen, context: context)
-                }
+                enter(state == .bark && alertActive ? .alert : .idle, context: context)
             }
+        case .idle, .sit, .lie, .sleep:
+            stay(dt: dt, context: context)
         }
         x = min(max(x, context.walkable.lowerBound - (context.exitLeft ? 5 : 0)),
                 context.walkable.upperBound + (context.exitRight ? 5 : 0))
@@ -305,25 +361,28 @@ struct DogBehavior {
             if landed, timeInState < 0.8 {
                 return DogLook(animation: "land", attention: .none, faceViewer: 0.6, wag: 0.3, framesPerSecond: fast)
             }
-            return DogLook(animation: idleVariant, attention: .none, faceViewer: 0.6,
-                           wag: Float(0.1 + happiness * 0.3), framesPerSecond: calm)
+            return DogLook(animation: variant, attention: quirk?.gaze == true ? .viewer : .none, faceViewer: face,
+                           wag: quirk?.wag ?? Float(0.1 + happiness * 0.3), framesPerSecond: quirk?.quick == true ? fast : calm)
         case .wander:
-            return DogLook(animation: "walk", attention: .none, faceViewer: 0, wag: 0.3, framesPerSecond: fast)
+            return DogLook(animation: trotting ? "trot" : "walk", attention: .none, faceViewer: 0, wag: 0.3,
+                           framesPerSecond: fast, pace: trotting ? Self.trotPace : habits.pace)
         case .run:
-            return DogLook(animation: "run", attention: .none, faceViewer: 0, wag: 0.6, framesPerSecond: fast)
+            return DogLook(animation: "run", attention: .none, faceViewer: 0, wag: 0.6, framesPerSecond: fast, pace: Self.runPace)
         case .sit:
-            if doingHabit, !watchingViewer {
-                return DogLook(animation: "sitHabit", attention: .none, faceViewer: 0.6, wag: 0.05, framesPerSecond: calm)
+            if let quirk {
+                return DogLook(animation: quirk.animation, attention: watchingViewer || quirk.gaze == true ? .viewer : .none,
+                               faceViewer: face, wag: quirk.wag ?? 0.2, framesPerSecond: quirk.quick == true ? fast : calm)
             }
             return DogLook(animation: "sit", attention: watchingViewer ? .viewer : .none,
-                           faceViewer: watchingViewer ? 1 : 0.6, wag: watchingViewer ? 0.5 : 0.2, framesPerSecond: calm)
+                           faceViewer: watchingViewer ? 1 : face, wag: watchingViewer ? 0.5 : 0.2, framesPerSecond: calm)
         case .lie:
-            return DogLook(animation: "lie", attention: .none, faceViewer: 0.5, wag: 0.1, framesPerSecond: 10)
+            return DogLook(animation: quirk?.animation ?? "lie", attention: quirk?.gaze == true ? .viewer : .none,
+                           faceViewer: face, wag: quirk?.wag ?? 0.1, framesPerSecond: 10)
         case .sleep:
-            return DogLook(animation: "sleep", attention: .none, faceViewer: 0.5, wag: 0, framesPerSecond: 6)
+            return DogLook(animation: "sleep", attention: .none, faceViewer: face, wag: 0, framesPerSecond: 6)
         case .lookAtCursor:
             let posture = postureBeforeLook == .sit ? "sit" : postureBeforeLook == .lie ? "lie" : "idle"
-            return DogLook(animation: posture, attention: .cursor, faceViewer: 0.6, wag: 0.5, framesPerSecond: fast)
+            return DogLook(animation: posture, attention: .cursor, faceViewer: face, wag: 0.5, framesPerSecond: fast)
         case .happy:
             if eating {
                 return DogLook(animation: "eat", attention: .none, faceViewer: 0.2, wag: 0.9, framesPerSecond: fast)
@@ -347,15 +406,233 @@ struct DogBehavior {
         secondsSinceInteraction = 0
     }
 
+    /// Standing, sitting, lying or sleeping: change the look now and then, get up for a walk, or
+    /// move on to another posture when the block is over.
+    private mutating func stay(dt: Double, context: DogContext) {
+        let down = state == .lie || state == .sleep
+        // Too close to another dog: one of them steps aside after a moment. (A dog that is lying
+        // down stays put; the other one moves.)
+        if !down, !watchingViewer, context.moving == 0, planned != .wander,
+           let other = context.others.first(where: { abs($0 - x) < Self.gap - 0.1 }), rng.chance(dt * 0.7) {
+            let spot = min(max(other + (x >= other ? Self.gap : -Self.gap), context.walkable.lowerBound), context.walkable.upperBound)
+            if abs(spot - x) > 0.05, abs(spot - other) > abs(x - other) + 0.05 {
+                walk(to: spot, then: .idle, running: false, context: context)
+                return
+            }
+        }
+        // It finishes what it is doing (a trick, or the first moment of a new look) before it gets up.
+        let free = timeInState >= stateLength || (quirk?.rest == nil && timeInState > 3)
+        if free, state != .sleep, !napping, !watchingViewer, !alertActive, planned == nil {
+            if runIn <= 0 {
+                scheduleRun()
+                if context.moving == 0, energy > 0.3 { getUp(for: .run, context: context); return }
+            }
+            if walkIn <= 0 {
+                if context.moving > 0, rng.chance(0.8) {
+                    walkIn = rng.uniform(6...20)  // let the other one go first
+                } else {
+                    scheduleWalk()
+                    legsLeft = Int(rng.uniform(1...(Double(max(habits.legs, 1)) + 0.999)))
+                    getUp(for: .wander, context: context)
+                    return
+                }
+            }
+        }
+        guard timeInState >= stateLength else { return }
+        blockLeft -= timeInState
+        if napping {
+            enter(state == .lie ? .sleep : .lie, length: state == .lie ? .infinity : 3, context: context)
+        } else if let next = planned {
+            planned = nil
+            follow(next, context: context)
+        } else if blockLeft > 3, state != .sleep {
+            timeInState = 0
+            pickLook(newBlock: false)
+        } else {
+            changePosture(context: context)
+        }
+    }
+
+    /// Stands up first if it has to, then goes.
+    private mutating func getUp(for next: DogState, context: DogContext) {
+        if state == .idle {
+            follow(next, context: context)
+        } else {
+            enter(.idle, length: rng.uniform(1.2...2.4), context: context)
+            planned = next
+        }
+    }
+
+    private mutating func follow(_ next: DogState, context: DogContext) {
+        switch next {
+        case .wander: stroll(context: context)
+        default: enter(next, context: context)
+        }
+    }
+
+    /// Picks the next posture. Weights are share divided by typical length, so the time spent in
+    /// each posture comes out near its share.
+    private mutating func changePosture(context: DogContext) {
+        let tired = energy < 0.3, night = Self.isNight(context.hour)
+        let next = rng.pick([
+            (DogState.idle, habits.stand / 25),
+            (.sit, habits.sit / 95),
+            (.lie, habits.lie * (tired ? 1.2 : 1) / 160),
+            (.sleep, habits.sleep * (tired ? 1.6 : 1) * (night ? 6 : 1) / 420),
+        ])
+        switch (state, next) {
+        case (.sleep, _):
+            // Lifts its head and looks around; often it goes right back to sleep.
+            enter(.lie, length: rng.uniform(6...16), keepFace: true, context: context)
+            if next != .lie { planned = next }
+        case (.lie, .sleep):
+            enter(.sleep, keepFace: true, context: context)
+        case (.lie, .lie), (.sit, .sit):
+            enter(state, keepFace: true, context: context)
+        case (.lie, _):
+            enter(.idle, length: rng.uniform(3...6), context: context)
+            if next == .sit { planned = .sit }
+        case (.idle, _) where next != .idle && context.others.contains { abs($0 - x) < Self.gap - 0.1 }:
+            enter(.idle, context: context)  // no room to settle here: it steps aside first
+        case (_, .sleep):
+            enter(.lie, length: rng.uniform(10...25), keepFace: state == .sit, context: context)
+            planned = .sleep
+        case (.idle, .lie):
+            // Friendly dogs like to lie down next to one that is already resting.
+            if sinceWalk > 20, let buddy = context.resting.first(where: { abs($0 - x) > 1 && abs($0 - x) < 4 }), rng.chance(personality.affection * 0.6) {
+                walk(to: buddy + (x < buddy ? -Self.gap : Self.gap), then: .lie, running: false, context: context)
+            } else {
+                enter(.lie, context: context)
+            }
+        default:
+            enter(next, context: context)
+        }
+    }
+
+    /// Chooses how the current posture looks for the next while. A new block may turn the dog
+    /// (toward you, or its back to you); inside a block it keeps that direction.
+    private mutating func pickLook(newBlock: Bool) {
+        let posture = state.rawValue, usual: Float = state == .idle || state == .sit ? 0.6 : 0.5
+        var options: [(Quirk?, Double)] = quirks.filter { $0.posture == posture && $0.weight > 0 && resting[$0.animation] == nil }.map { ($0, $0.weight) }
+        options.append((nil, 1))
+        if !newBlock {
+            options = options.filter { abs(($0.0?.face ?? usual) - face) < 0.05 }
+            if options.count > 1 { options = options.map { ($0.0, $0.0 == quirk ? $0.1 * 0.25 : $0.1) } }
+        }
+        if options.isEmpty { options = [(nil, 1)] }
+        if let own = rng.pick(options) {
+            show(own)
+        } else {
+            quirk = nil
+            if newBlock { face = usual }
+            switch state {
+            case .idle:
+                variant = rng.pick([("idle", 0.55), ("lookAround", 0.3), ("sniff", 0.15)])
+                stateLength = rng.uniform(4...10)
+            case .sit: stateLength = rng.uniform(10...25)
+            default: stateLength = rng.uniform(15...40)
+            }
+        }
+    }
+
+    private mutating func show(_ own: Quirk) {
+        quirk = own
+        variant = own.animation
+        face = own.face ?? 0.6
+        if let rest = own.rest { resting[own.animation] = rest }
+        if let low = own.seconds.first, let high = own.seconds.last, high >= low, !watchingViewer {
+            stateLength = rng.uniform(low...high)
+        }
+    }
+
+    private mutating func scheduleWalk(first: Bool = false) {
+        guard habits.walks > 0 else { walkIn = .infinity; return }
+        let outings = habits.walks / (Double(1 + max(habits.legs, 1)) / 2)
+        // The timer rests while the dog sleeps, so make up for that.
+        let mean = 600 / outings * (1 - min(habits.sleep / 100, 0.8))
+        walkIn = mean * rng.uniform(first ? 0.1...1.2 : 0.4...1.6)
+    }
+
+    private mutating func scheduleRun() {
+        runIn = habits.zoomies > 0 ? 3600 / habits.zoomies * rng.uniform(0.3...1.7) : .infinity
+    }
+
+    /// One walk with a purpose: over to the cursor, to a friend, to its favorite spot, or just a
+    /// bit further the way it was going.
+    private mutating func stroll(context: DogContext) {
+        legsLeft -= 1
+        enum Goal { case cursor(Float), friend(Float), favorite(Float), further }
+        var goals: [(Goal, Double)] = [(.further, 1)]
+        if let cursor = context.cursorX, abs(cursor - x) > 0.9 { goals.append((.cursor(cursor), personality.affection * 1.5)) }
+        // Going somewhere may mean turning back, so not right after a walk.
+        if sinceWalk > 20 {
+            if let friend = context.others.min(by: { abs($0 - x) < abs($1 - x) }), (1.1...3.5).contains(abs(friend - x)) {
+                goals.append((.friend(friend), 0.1 + personality.affection * 0.4))
+            }
+            if let favorite, (1.2...8).contains(abs(favorite - x)) { goals.append((.favorite(favorite), 0.5)) }
+        }
+        let longest = Float(habits.distance.last ?? 1.8)
+        switch rng.pick(goals) {
+        case .cursor(let at):
+            let side: Float = at > x ? -0.45 : 0.45
+            walk(to: x + min(max(at + side - x, -longest * 2), longest * 2), then: .sit, running: false, context: context)
+        case .friend(let at):
+            let fromLeft = x < at
+            walk(to: at + (fromLeft ? -Self.gap : Self.gap), then: .idle, running: false, context: context)
+            visitFacing = fromLeft
+        case .favorite(let at):
+            walk(to: x + min(max(at - x, -longest * 2), longest * 2), then: .idle, running: false, context: context)
+            arrival = nil
+        case .further:
+            // No room to go (or only back, right after a walk): stay here.
+            if !hasRoom(ahead: 0.6, right: facingRight, context: context),
+               sinceWalk < 20 || !hasRoom(ahead: 0.6, right: !facingRight, context: context) {
+                legsLeft = 0
+                enter(.idle, context: context)
+                return
+            }
+            enter(.wander, context: context)
+        }
+        trotting = abs((targetX ?? x) - x) > 1 && rng.chance(habits.trot)
+    }
+
     /// Heads for a spot, then enters `then` (kept clear of the strip ends).
     private mutating func walk(to target: Float, then: DogState, running: Bool, context: DogContext) {
+        let before = yaw
         enter(running ? .run : .wander, context: context)
         arrival = then
         targetX = min(max(target, context.walkable.lowerBound), context.walkable.upperBound)
+        // Never aim at a spot another dog has (a dog that runs over to you may squeeze in).
+        if !running, !alertActive, let spot = targetX { targetX = freeSpot(near: spot, context: context) }
         if let targetX { facingRight = targetX >= x }
+        turning = turnTime(from: before)
     }
 
-    private mutating func enter(_ next: DogState, length: Double? = nil, context: DogContext) {
+    /// The closest spot to `spot` with room around it. Its own place if there is none.
+    private func freeSpot(near spot: Float, context: DogContext) -> Float {
+        let free = { (at: Float) in
+            context.walkable.contains(at) && !context.others.contains { abs($0 - at) < Self.gap - 0.02 }
+        }
+        if free(spot) { return spot }
+        let sides = context.others.flatMap { [$0 - Self.gap, $0 + Self.gap] }.filter(free)
+        return sides.min { abs($0 - spot) < abs($1 - spot) } ?? x
+    }
+
+    /// Where the body points now (radians, 0 = right, -pi = left), as the controller shows it.
+    private var yaw: Float { Self.yaw(facingRight: facingRight, face: state == .wander || state == .run ? 0 : face) }
+
+    /// Body direction for a side and a turn to the viewer. The controller uses it too.
+    static func yaw(facingRight: Bool, face: Float) -> Float {
+        (facingRight ? 0 : -.pi) + (facingRight ? -1 : 1) * 0.55 * face
+    }
+
+    /// Fastest turn on the spot (radians per second).
+    static let turnSpeed: Float = 2.8
+
+    private func turnTime(from before: Float) -> Double { Double(abs(yaw - before) / Self.turnSpeed) * 0.75 }
+
+    private mutating func enter(_ next: DogState, length: Double? = nil, keepFace: Bool = false, context: DogContext) {
+        let before = yaw
         if next != .sit { watchingViewer = false }
         if next != .wander, next != .run {
             arrival = nil
@@ -364,72 +641,62 @@ struct DogBehavior {
         }
         eating = false
         landed = false
-        doingHabit = next == .sit && personality.sitHabit > 0 && !alertActive && rng.chance(personality.sitHabit)
+        planned = nil
+        quirk = nil
+        trotting = false
         if next != .lookAtCursor { cursorLeftAt = nil }
+        let kept = face
         state = next
         timeInState = 0
         targetX = nil
-        stateLength = length ?? defaultLength(for: next, context: context)
         switch next {
-        case .wander: targetX = pickTarget(distance: Float(0.6 + personality.roaming * 5.4), context: context)
-        case .run: targetX = pickTarget(distance: Float(2 + personality.roaming * 4), context: context)
-        case .idle:
-            let roll = rng.uniform(0...1)
-            idleVariant = roll < 0.6 ? "idle" : roll < 0.85 ? "lookAround" : "sniff"
-        default: break
+        case .idle, .sit, .lie, .sleep:
+            variant = next.rawValue
+            if let length {
+                stateLength = length
+                face = next == .idle || next == .sit ? 0.6 : 0.5
+                blockLeft = length
+            } else {
+                blockLeft = blockLength(next, context: context)
+                pickLook(newBlock: true)
+                if next == .sleep { stateLength = blockLeft }
+                // Having just settled down, it does not get up again at once.
+                if next == .sit || next == .lie { walkIn = max(walkIn, rng.uniform(20...50)) }
+            }
+            // Lying down or looking around keeps the direction it had; no spinning in its seat.
+            if keepFace {
+                face = kept
+                if let shown = quirk, abs((shown.face ?? 0.6) - kept) > 0.05 {
+                    quirk = nil
+                    variant = next.rawValue
+                }
+            }
+        case .happy: stateLength = length ?? 2.2
+        case .bark: stateLength = length ?? 1.2
+        case .wander:
+            targetX = pickTarget(context: context)
+            stateLength = .infinity
+        case .run:
+            let far = Float(rng.uniform(2.5...5))
+            targetX = min(max(x + (x > (context.walkable.lowerBound + context.walkable.upperBound) / 2 ? -far : far),
+                              context.walkable.lowerBound), context.walkable.upperBound)
+            stateLength = .infinity
+        default: stateLength = length ?? .infinity
         }
-        if let targetX { facingRight = targetX >= x }
+        if next == .wander || next == .run {
+            if let targetX { facingRight = targetX >= x }
+            turning = turnTime(from: before)
+        }
     }
 
-    private mutating func defaultLength(for state: DogState, context: DogContext) -> Double {
-        let night = Self.isNight(context.hour)
+    /// How long it stays in a posture (seconds).
+    private mutating func blockLength(_ state: DogState, context: DogContext) -> Double {
+        let calm = habits.calm
         switch state {
-        case .idle: return rng.uniform(3...8)
-        case .sit: return rng.uniform(6...15)
-        case .lie: return rng.uniform(12...30)
-        case .sleep:
-            if napping { return .infinity }
-            let base = rng.uniform(40...150) * (0.6 + personality.sleepiness * 0.8)
-            return night ? base * 2.5 : base
-        case .happy: return 2.2
-        case .bark: return 1.2
-        default: return .infinity
-        }
-    }
-
-    /// The next thing to do when the current state runs out.
-    private mutating func next(context: DogContext) -> DogState {
-        if napping { return state == .lie ? .sleep : .lie }
-        if alertActive, state == .bark { return .alert }
-        let tired = energy < 0.3
-        switch state {
-        case .sit:
-            return rng.chance(0.35 + personality.restfulness * 0.3 + (tired ? 0.3 : 0)) ? .lie : .idle
-        case .lie:
-            return (tired || Self.isNight(context.hour)) && rng.chance(0.7) ? .sleep : (rng.chance(0.5) ? .sit : .idle)
-        case .sleep, .happy, .bark:
-            return .idle
-        default:
-            if tired { return rng.chance(0.6) ? .lie : .sit }
-            // Affectionate dogs come over to the cursor; any dog sometimes visits another.
-            if let cursor = context.cursorX, abs(cursor - x) > 0.5, rng.chance(personality.affection * 0.6) {
-                walk(to: cursor + (cursor > x ? -0.3 : 0.3), then: .idle, running: false, context: context)
-                return state
-            }
-            if let other = context.others.min(by: { abs($0 - x) < abs($1 - x) }), abs(other - x) > 0.7, rng.chance(0.12) {
-                let fromLeft = x < other
-                walk(to: other + (fromLeft ? -0.62 : 0.62), then: .idle, running: false, context: context)
-                visitFacing = fromLeft
-                return state
-            }
-            let rest = personality.restfulness
-            return rng.pick([
-                (.wander, 0.45 + personality.roaming * 0.25),
-                (.run, personality.zoomies * 0.5),
-                (.sit, 0.10 + rest * 0.25),
-                (.lie, 0.04 + rest * 0.12),
-                (.idle, 0.12),
-            ])
+        case .idle: return rng.uniform(8...28)
+        case .sit: return rng.uniform(40...150) * calm
+        case .lie: return rng.uniform(80...240) * calm
+        default: return napping ? .infinity : rng.uniform(240...600) * calm * (Self.isNight(context.hour) ? 2 : 1)
         }
     }
 
@@ -438,16 +705,24 @@ struct DogBehavior {
             enter(.idle, context: context)
             return
         }
-        let speed = state == .run ? speeds.run : speeds.walk
+        sinceWalk = 0
+        if turning > 0 {  // steps around on the spot first
+            turning -= dt
+            return
+        }
+        let speed = state == .run ? speeds.run * Self.runPace
+            : trotting ? (speeds.trot ?? speeds.walk) * Self.trotPace : speeds.walk * habits.pace
         let step = speed * Float(dt)
         // Do not walk into another dog: stop a little short of it.
-        let ahead = context.others.contains { ($0 - x) * (target > x ? 1 : -1) > 0 && abs($0 - x) < 0.5 }
+        let ahead = context.others.contains { ($0 - x) * (target > x ? 1 : -1) > 0 && abs($0 - x) < Self.gap }
         if abs(target - x) <= step || (ahead && arrival == nil) {
             if !ahead { x = target }
             if let facing = visitFacing {
-                enter(.idle, context: context)
-                idleVariant = rng.chance(0.5) ? "sniff" : "playBow"
+                enter(.idle, length: rng.uniform(4...8), context: context)
+                variant = rng.chance(0.6) ? "sniff" : "playBow"
                 facingRight = facing
+            } else if arrival == .lie || arrival == .sit, !alertActive, context.others.contains(where: { abs($0 - x) < Self.gap - 0.1 }) {
+                enter(.idle, context: context)  // somebody took the spot
             } else if let then = arrival {
                 let eats = eatOnArrival
                 enter(then, context: context)
@@ -455,34 +730,48 @@ struct DogBehavior {
                     eating = true
                     stateLength = 2.6
                 }
+            } else if legsLeft > 0, !ahead {
+                // A short stop to look or sniff, then on.
+                enter(.idle, length: rng.uniform(3...9), context: context)
+                variant = rng.pick([("idle", 0.3), ("lookAround", 0.35), ("sniff", 0.35)])
+                planned = .wander
             } else {
-                enter(rng.chance(0.25 + personality.restfulness * 0.2) ? .sit : .idle, context: context)
+                enter(.idle, context: context)
             }
         } else {
             x += target > x ? step : -step
             facingRight = target > x
         }
-        if timeInState > 40 { enter(.idle, context: context) }  // safety net
+        if timeInState > 90 { enter(.idle, context: context) }  // safety net
     }
 
-    /// A spot to walk to, about `distance` meters away, inside the strip (or past an edge that
-    /// leads to another display).
-    private mutating func pickTarget(distance: Float, context: DogContext) -> Float {
-        let low = context.walkable.lowerBound - (context.exitLeft ? distance : 0)
-        let high = context.walkable.upperBound + (context.exitRight ? distance : 0)
-        let reach = Float(rng.uniform(0.35...1)) * distance
-        var goRight = rng.chance(0.5)
-        if x + reach > high { goRight = false }
-        if x - reach < low { goRight = true }
+    /// Free floor on one side: no strip end and no other dog right there.
+    private func hasRoom(ahead: Float, right: Bool, context: DogContext) -> Bool {
+        let end = right ? context.walkable.upperBound - x : x - context.walkable.lowerBound
+        let open = right ? context.exitRight : context.exitLeft
+        return (end > ahead || open) && !context.others.contains { ($0 - x) * (right ? 1 : -1) > 0 && abs($0 - x) < Self.gap + 0.4 }
+    }
+
+    /// The next spot on a walk: mostly the same way as before, inside the strip (or past an edge
+    /// that leads to another display).
+    private mutating func pickTarget(context: DogContext) -> Float {
+        let shortest = habits.distance.first ?? 0.7, longest = max(habits.distance.last ?? 1.8, shortest)
+        let reach = Float(rng.uniform(shortest...longest) * (rng.chance(0.08) ? 2.5 : 1))
+        let low = context.walkable.lowerBound - (context.exitLeft ? reach : 0)
+        let high = context.walkable.upperBound + (context.exitRight ? reach : 0)
+        // Soon after a walk it keeps its direction; later it still does more often than not.
+        var goRight = facingRight == (sinceWalk < 20 || rng.chance(0.65))
+        // Another dog in the way counts as an end.
+        if !hasRoom(ahead: 0.6, right: goRight, context: context), hasRoom(ahead: 0.6, right: !goRight, context: context) { goRight.toggle() }
         var target = min(max(goRight ? x + reach : x - reach, low), high)
         // Do not stop on top of another dog.
-        if let other = context.others.first(where: { abs($0 - target) < 0.6 }) {
-            target = min(max(other + (target >= other ? 0.65 : -0.65), low), high)
+        if let other = context.others.first(where: { abs($0 - target) < Self.gap }) {
+            target = min(max(other + (target >= other ? Self.gap : -Self.gap), low), high)
         }
         // Past an end means going to the next display: go well past it, never stop on the edge.
         if target > context.walkable.upperBound { target = max(target, context.walkable.upperBound + 1.3) }
         if target < context.walkable.lowerBound { target = min(target, context.walkable.lowerBound - 1.3) }
-        return abs(target - x) < 0.2 ? min(max(x + (goRight ? -0.5 : 0.5), low), high) : target
+        return target
     }
 
     private mutating func updateEnergy(dt: Double, context: DogContext) {

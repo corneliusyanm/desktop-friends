@@ -171,7 +171,7 @@ final class Pet {
         let footIndices = feet.map(\.paw)
         let restFootHeight = footIndices.map { restGlobals[$0].position.y }.min() ?? 0
         var groundSpeeds: [String: Float] = [:]
-        for state in ["walk", "run"] {
+        for state in ["walk", "trot", "run"] {
             if let look = definition.states[state], let clip = index.clip(named: look.clip),
                let speed = data.groundSpeed(of: clip, feet: footIndices) {
                 groundSpeeds[state] = speed
@@ -226,7 +226,7 @@ final class Pet {
     /// Ground speed in meters per second for "walk" or "run": pet.json's value, else measured
     /// from the clip's footfalls, else a safe default.
     func groundSpeed(for state: String) -> Float {
-        let configured = state == "run" ? definition.runSpeed : definition.walkSpeed
+        let configured = state == "run" ? definition.runSpeed : state == "walk" ? definition.walkSpeed : nil
         if let configured { return configured }
         if let measured = rig.groundSpeeds[state], measured > 0 { return measured * definition.scale }
         return state == "run" ? 0.8 : 0.3

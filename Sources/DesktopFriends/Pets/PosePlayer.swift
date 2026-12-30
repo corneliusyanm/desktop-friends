@@ -52,6 +52,12 @@ final class PosePlayer {
 
     private(set) var currentState: String?
 
+    /// Speed of walking clips (the ground speed follows it, so paws do not slide).
+    var pace: Double = 1
+    /// This pet's own speed for everything it does in place.
+    var tempo: Double = 1
+    private static let gaits: Set<String> = ["walk", "trot", "run"]
+
     init(pet: Pet) {
         self.pet = pet
     }
@@ -109,7 +115,7 @@ final class PosePlayer {
 
     func advance(_ dt: Double) {
         if var layer = current {
-            layer.time += dt * layer.speed
+            layer.time += dt * layer.speed * (currentState.map(Self.gaits.contains) == true ? pace : tempo)
             current = layer
         }
         if var layer = previous {

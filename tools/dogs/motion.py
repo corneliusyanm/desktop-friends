@@ -345,8 +345,7 @@ def bow(t):
         for n, k in SIDES: p.put_paw(f"FrontPaw.{n}", x=.215, y=k * .02)
     p.face(open_=1, tongue=1, squint=.42, ears=.5, pant=.8 * s); return p
 
-# --- The Shiba's own ways: light on its feet, proud, a bit cat-like. Replaces clips of the same name.
-def shiba_trot(t):
+def trot(t):
     """Diagonal pairs, springy, head still and high."""
     p = Pose(); u = t / STEP; slow = math.sin(TAU * u / 4)
     for name, f in (("BackPaw.L", 0), ("FrontPaw.R", .03), ("BackPaw.R", .5), ("FrontPaw.L", .53)): paw_path(p, name, (u - f) % 1.0, .54, STRIDE, .062 if name[0] == "B" else .072, fold=46)
@@ -354,6 +353,7 @@ def shiba_trot(t):
     p.move("Body", z=-.010 - .012 * c2(.10), y=.004 * s(.1)); p.turn("Body", roll=-1.2 * s(.1), pitch=.6 * c2(.3)); p.turn("Hips", roll=2.0 * s(.05), yaw=-2.4 * s(.3)); p.turn("Chest", yaw=1.8 * s(.5), roll=-1.2 * s(.2))
     p.turn("Neck", pitch=3 + .8 * c2(.3)); p.turn("Head", pitch=-1 - 1.0 * c2(.35), yaw=5 * slow); p.turn("Tail", pitch=4 * c2(.22), yaw=3 * s(.2)); p.face(open_=0, squint=.22, blink=blinks(t, .9)); return p
 
+# --- The Shiba's own ways: light on its feet, proud, a bit cat-like. Replaces clips of the same name.
 def shiba_idle(t):
     """Stands proud and still. Pants only now and then, and looks away as if it has better things to do."""
     p = Pose(); pant = hold(t, 8.6, 11.4, .4); breathe(p, t, 3.0, .8); side = steps(t, [(0.6, 1), (5.8, -.8)], IDLE, .9)
@@ -421,8 +421,33 @@ def golden_held(t):
     """Does not mind at all: hangs there, smiling."""
     return held(t, smiling=True)
 
-STYLES = {"golden": dict(Idle=(golden_idle, IDLE, True), Held=(golden_held, HELD, True), GivePaw=(give_paw, PAW, True)),
-          "shiba": dict(Walk=(shiba_trot, 4 * STEP, True), Idle=(shiba_idle, IDLE, True), LookAround=(shiba_side_eye, LOOK, True), Happy=(shiba_happy, 2.4, True), Held=(shiba_held, 3.2, True), Groom=(groom, GROOM, True))}
+SMILE = 14.0
+def smile(t):
+    """The Golden's favorite: sits, faces you and smiles. Tilts its head, wags slowly, shuts its mouth for a
+    moment when something catches its eye, then smiles again."""
+    p = sit_pose(1.0); shut = hold(t, 9.2, 10.9, .3); pant = 1 - shut; breathe(p, t, 1.75); beat = wave(t, SMILE / 40)
+    tilt = 15 * hold(t, 3.0, 5.6, .4) - 11 * hold(t, 11.4, 13.4, .4); p.turn("Tail", yaw=16 * wave(t, SMILE / 16) * (1 - .8 * shut)); p.turn("Hips", yaw=1.6 * wave(t, SMILE / 16, .1))
+    p.turn("Neck", pitch=2 * pant); p.turn("Head", pitch=2 + 1.2 * beat * pant, yaw=9 * shut, roll=tilt); p.move("Head", z=.002 * beat * pant)
+    p.face(open_=.92 * pant, tongue=ease((pant - .2) / .8), squint=.55 * pant, pant=.8 * beat, ears=1.1 * shut - .2, blink=blinks(t, 1.6, 6.3, 9.0, 11.2)); return p
+
+# --- The Corgi's own ways: short legs, big opinion, fluffy bottom.
+WIGGLE = 5.0
+def wiggle(t):
+    """Stands with its bottom to you (the app turns it) and swings its hips: a long wiggle, a look, two short ones."""
+    p = Pose(); breathe(p, t, 2.5); on = hold(t, .3, 2.0, .25) + hold(t, 3.3, 4.1, .18); s = lambda f=0: math.sin(TAU * (t / .36 - f)) * on
+    p.turn("Hips", yaw=11 * s(), roll=5 * s(.12)); p.move("Hips", y=.014 * s()); p.turn("Body", yaw=-2.5 * s(.05)); p.turn("Chest", yaw=-4 * s(.08)); p.turn("Tail", yaw=24 * s(.12), pitch=-10 * on)
+    p.move("Body", z=-.006 * on); p.turn("Head", roll=4 * s(.2), pitch=3); p.face(open_=REST_OPEN, squint=.3 + .2 * on, blink=blinks(t, 2.4), ears=.4 - .8 * on); return p
+
+SPLOOT = 10.0
+def sploot(t):
+    """Flat on the belly with both back legs stretched out behind. Two bottom wiggles, then peace."""
+    p = lie_pose(1.0, sploot=1.0); breathe(p, t, 3.333, 1.6); w = (hold(t, .4, 1.3, .2) + .7 * hold(t, 6.6, 7.2, .2)) * math.sin(TAU * t / .42)
+    p.turn("Hips", yaw=6 * w, roll=4 * w); p.turn("Tail", yaw=18 * w); look = steps(t, [(1.6, 12), (4.4, -9), (8.6, 0)], SPLOOT, .3); p.turn("Neck", yaw=.4 * look, pitch=-4); p.turn("Head", yaw=.6 * look)
+    p.face(open_=REST_OPEN, squint=.35, blink=max(blinks(t, 1.5, 8.7), .85 * hold(t, 4.8, 6.4, .5)), ears=-.2); return p
+
+STYLES = {"golden": dict(Smile=(smile, SMILE, True), Idle=(golden_idle, IDLE, True), Held=(golden_held, HELD, True), GivePaw=(give_paw, PAW, True)),
+          "corgi": dict(Wiggle=(wiggle, WIGGLE, True), Sploot=(sploot, SPLOOT, True)),
+          "shiba": dict(Idle=(shiba_idle, IDLE, True), LookAround=(shiba_side_eye, LOOK, True), Happy=(shiba_happy, 2.4, True), Held=(shiba_held, 3.2, True), Groom=(groom, GROOM, True))}
 if S.B["STYLE"] == "shiba": sleep_pose = curl_pose
 
 # Lower each resting pose until the body just touches the floor.
@@ -461,7 +486,7 @@ def follow(poses, loop):
     for p, (x, y, z) in zip(poses, d): p.turn("Tongue2", pitch=math.degrees(x) * .8 * p.tongue_out, roll=-math.degrees(y) * .8 * p.tongue_out)
     return poses
 
-CLIPS = [("Idle", idle, IDLE, True), ("LookAround", look_around, LOOK, True), ("Sniff", sniff, SNIFF, True), ("Walk", walk, 4 * STEP, True), ("Run", run, RUN, True),
+CLIPS = [("Idle", idle, IDLE, True), ("LookAround", look_around, LOOK, True), ("Sniff", sniff, SNIFF, True), ("Walk", walk, 4 * STEP, True), ("Trot", trot, 4 * STEP, True), ("Run", run, RUN, True),
          ("SitDown", sit_down, SIT_IN, False), ("Sit", sit, SITTING, True), ("SitUp", sit_up, .6, False),
          ("LieDown", lie_down, .9, False), ("SitToLie", sit_to_lie, .9, False), ("Lie", lie, LYING, True), ("LieUp", lie_up, .8, False),
          ("FallAsleep", fall_asleep, 2.0, False), ("Sleep", sleep, 8.0, True), ("WakeUp", wake_up, 1.0, False),

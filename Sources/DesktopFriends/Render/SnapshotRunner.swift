@@ -30,6 +30,10 @@ enum SnapshotRunner {
             try renderClipSheet(into: folder, device: device, resources: resources)
             return
         }
+        if let seconds = DebugOptions.env["DF_SCENE"].flatMap(Double.init) {
+            try renderScene(seconds: seconds, into: folder, device: device, resources: resources)
+            return
+        }
         if let script = DebugOptions.env["DF_MOVIE"] {
             try renderMovie(script, into: folder, device: device, resources: resources)
             return
@@ -100,6 +104,47 @@ enum SnapshotRunner {
             try writePNG(snap.image, to: folder.appending(path: "\(shot.name).png"))
             report(shot.name, snap, scale: scale, renderer: renderer, pet: pet)
         }
+    }
+
+    /// `DF_SCENE=60`: all dogs living on one laptop-wide strip for 60 seconds, with their real
+    /// behavior. `DF_SCENE_SKIP=300` starts later, `DF_SCENE_EVERY=6` saves every 6th frame (time
+    /// lapse), `DF_SCENE_ENERGY=chill`, `DF_SCENE_SEED=1`. Prints what each dog does.
+    private static func renderScene(seconds: Double, into folder: URL, device: MTLDevice, resources: URL) throws {
+        let env = DebugOptions.env
+        let level = env["DF_SCENE_ENERGY"].flatMap(Liveliness.init(rawValue:)) ?? .active
+        let seed = env["DF_SCENE_SEED"].flatMap(UInt64.init) ?? 1
+        let skip = Int((env["DF_SCENE_SKIP"].flatMap(Double.init) ?? 0) * 30), every = env["DF_SCENE_EVERY"].flatMap(Int.init) ?? 1
+        let renderer = try StripRenderer(device: device)
+        renderer.groundOffset = 12
+        renderer.resize(to: CGSize(width: 1512, height: 212))
+        let half = renderer.halfWidthMeters - OverlayController.edgeMargin
+        let dogs = try ["shiba", "golden", "corgi"].enumerated().map { i, id in
+            DogController(pet: try Pet.load(id: id, resources: resources, device: device), x: Float(i - 1) * 2,
+                          seed: seed &* 100 &+ UInt64(i), liveliness: level)
+        }
+        renderer.pets = dogs.map(\.pet)
+        var saved = 0, shown = ["", "", ""]
+        for frame in 0..<(skip + Int(seconds * 30)) {
+            for (i, dog) in dogs.enumerated() {
+                let others = dogs.filter { $0 !== dog }
+                var context = DogContext(walkable: -half...half, hour: 14)
+                context.others = others.map(\.behavior.x)
+                context.moving = others.filter { $0.state == .wander || $0.state == .run }.count
+                context.resting = others.filter { $0.state == .lie || $0.state == .sleep }.map(\.behavior.x)
+                dog.update(dt: 1.0 / 30, context: context)
+                let look = dog.behavior.look.animation
+                if frame >= skip, look != shown[i] {
+                    shown[i] = look
+                    print(String(format: "%6.1f %@ %@", Double(frame - skip) / 30, dog.pet.definition.id, look))
+                }
+            }
+            if frame >= skip, (frame - skip) % every == 0 {
+                let snap = try renderer.snapshot(pixelWidth: 1512, pixelHeight: 212)
+                try writePNG(snap.image, to: folder.appending(path: String(format: "f%05d.png", saved)))
+                saved += 1
+            }
+        }
+        print("scene: \(saved) frames")
     }
 
     /// `DF_MOVIE=idle@-0.5:4,walk:3,sit@-0.55:6`: plays states one after another (with the turn

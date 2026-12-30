@@ -21,6 +21,8 @@ struct AppSettings: Codable, Equatable, Sendable {
     var screenSizes: [String: Double] = [:]
     /// Dogs walk to the next screen by themselves. Off: only you carry them.
     var walksBetweenScreens = true
+    /// How lively the dogs are: active, or chill (less and slower walking, more resting).
+    var dogsEnergy: Liveliness = .active
     /// Which pets to show (folder names under Resources/Pets).
     var pets: [String] = ["shiba", "golden", "corgi"]
     var watcher = WatcherConfig()
@@ -45,6 +47,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         dogSize = try c.decodeIfPresent(Double.self, forKey: .dogSize) ?? 1
         screenSizes = try c.decodeIfPresent([String: Double].self, forKey: .screenSizes) ?? [:]
         walksBetweenScreens = try c.decodeIfPresent(Bool.self, forKey: .walksBetweenScreens) ?? true
+        dogsEnergy = (try? c.decodeIfPresent(Liveliness.self, forKey: .dogsEnergy)) ?? .active
         pets = try c.decodeIfPresent([String].self, forKey: .pets) ?? ["shiba", "golden", "corgi"]
         watcher = try c.decodeIfPresent(WatcherConfig.self, forKey: .watcher) ?? WatcherConfig()
         snooze = try c.decodeIfPresent(SnoozeState.self, forKey: .snooze) ?? SnoozeState()

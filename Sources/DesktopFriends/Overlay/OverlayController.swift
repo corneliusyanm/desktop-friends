@@ -253,8 +253,8 @@ final class OverlayController {
             let asset = try assets[definition.model]
                 ?? ModelAsset(data: ModelData.load(from: resources.appending(path: "Models/\(definition.model)")), device: device)
             assets[definition.model] = asset
-            let seed = UInt64(Date().timeIntervalSince1970 * 1000) &+ seedOffset &* 7919
-            let dog = DogController(pet: Pet(definition: definition, asset: asset), x: x, seed: seed)
+            let seed = UInt64.random(in: 0...UInt64.max) &+ seedOffset
+            let dog = DogController(pet: Pet(definition: definition, asset: asset), x: x, seed: seed, liveliness: settings.settings.dogsEnergy)
             dog.onBark = { [weak self] dog in self?.sound.play(dog.pet.definition.sounds?["bark"]) }
             strip.add(dog)
         } catch {
@@ -278,6 +278,11 @@ final class OverlayController {
         // Free models no dog uses anymore.
         let used = Set(strips.values.flatMap { $0.dogs.map(\.pet.definition.model) })
         assets = assets.filter { used.contains($0.key) }
+    }
+
+    /// The "Dogs' Energy" setting changed.
+    func energyChanged() {
+        forEachDog { dog, _ in dog.setLiveliness(settings.settings.dogsEnergy) }
     }
 
     /// Runs `body` for every dog with the strip it is on.

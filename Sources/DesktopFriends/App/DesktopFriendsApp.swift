@@ -29,6 +29,10 @@ struct MenuBarContent: View {
                 Toggle(pet.name, isOn: Binding(get: { model.isShown(pet.id) }, set: { model.setShown(pet.id, $0) }))
             }
         }
+        Picker("Dogs' Energy", selection: Binding(get: { model.dogsEnergy }, set: { model.setDogsEnergy($0) })) {
+            Text("Active").tag(Liveliness.active)
+            Text("Chill").tag(Liveliness.chill)
+        }
         Menu("Dog Size") {
             ForEach(model.screenNames, id: \.self) { screen in
                 Section("\(screen): \(Int((model.dogSize(onScreen: screen) * 100).rounded()))%") {

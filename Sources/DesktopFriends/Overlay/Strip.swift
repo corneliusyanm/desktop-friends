@@ -304,6 +304,7 @@ final class Strip: NSObject {
         for dog in dogs {
             var own = context
             own.others = dogs.filter { $0 !== dog }.map(\.behavior.x)
+            own.moving = dogs.filter { $0 !== dog && ($0.state == .wander || $0.state == .run) }.count
             own.cursorX = cursorX
             own.resting = dogs.filter { $0 !== dog && ($0.state == .lie || $0.state == .sleep) }.map(\.behavior.x)
             dog.update(dt: dt, context: own)
