@@ -16,19 +16,19 @@ while read -r name yaw seconds zoom x; do
 done <<'L'
 hi -1.50 2.0 2.35
 love -1.52 1.6 2.35
-laugh -1.10 1.2 2.4
-wiggle 1.25 1.2 2.3
+laugh -1.25 1.6 2.4
+wiggle 1.42 1.2 2.3
 cry -1.52 2.4 2.35
-angry -1.52 1.2 2.35
+angry -1.52 1.4 2.3
 shock -1.50 1.8 2.2
 judge -1.50 3.2 2.35
 sulk 1.30 3.6 2.35
 please -1.48 1.6 2.35
 what -1.50 2.8 2.35
-lick -1.54 1.2 2.35
+lick -1.55 1.4 2.35
 ok -1.48 1.6 2.35
 blep -1.55 3.0 2.35
-faint -1.45 2.6 2.1
+faint -1.50 2.6 2.1
 lazy -1.35 3.6 2.6
 sleep -0.80 3.2 2.6
 omw -0.45 0.8667 2.2

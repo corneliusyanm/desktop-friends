@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the WhatsApp sticker pack of the Corgi: tools/stickers/make.sh  ->  stickers/Corgi.wastickers
+# Builds the WhatsApp sticker pack of the Corgi: tools/stickers/make.sh  ->  stickers/Byul-the-Corgi.wastickers
 # Needs `make dog-corgi` once (build/corgi-mesh.npz), a debug build of the app, and the webp tools (brew install webp).
 set -e
 cd "$(dirname "$0")/../.."

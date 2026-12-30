@@ -1,5 +1,5 @@
 // Turns raw frames into sticker frames: fits the dog, adds bounce and the white outline. The feeling comes from the
-// dog itself: no text, no symbols, only a tiny heart, tears and a sleep bubble.
+// dog itself: no text, no symbols; the only thing added are the tears.
 //   sticker <raw folder> <out folder> <name>     (writes 512 x 512 PNG frames and ms.txt, the time per frame)
 import AppKit
 
@@ -35,21 +35,21 @@ func bump(_ u: CGFloat, _ at: CGFloat, _ width: CGFloat) -> CGFloat { exp(-pow((
 func closeUp(_ height: CGFloat, top: CGFloat = 26) -> CGRect { .init(x: 6, y: top, width: 500, height: height) }
 let full = CGRect(x: 14, y: 16, width: 484, height: 482)
 let looks: [String: Look] = [
-    "hi": .init(area: closeUp(700, top: 40), first: 30, squash: { u in 0.05 * bump(u, 0.24, 0.035) - 0.05 * bump(u, 0.17, 0.04) + 0.012 * beat(8)(u) }, lift: { u in -410 * (1 - smooth((u - 0.06) / 0.13) * (1 - smooth((u - 0.86) / 0.11))) }),
+    "hi": .init(area: closeUp(700, top: 40), first: 30, squash: { u in 0.05 * bump(u, 0.22, 0.035) - 0.05 * bump(u, 0.15, 0.04) + 0.012 * beat(8)(u) }, lift: { u in -330 * (1 - smooth((u - 0.05) / 0.12) * (1 - smooth((u - 0.87) / 0.10))) }),
     "love": .init(area: closeUp(640, top: 40), first: 12, squash: { 0.025 * beat(2)($0) }),
-    "laugh": .init(area: full, first: 4, squash: { 0.035 * beat(4)($0) }),
-    "wiggle": .init(area: full, first: 4, squash: { 0.03 * beat(4, 0.1)($0) }, lean: { 0.05 * beat(2)($0) }),
+    "laugh": .init(area: .init(x: -70, y: -120, width: 640, height: 622), first: 8, squash: { 0.03 * beat(8)($0) }),
+    "wiggle": .init(area: .init(x: 8, y: 24, width: 500, height: 480), first: 8, squash: { u in 0.06 * (0.5 + 0.5 * cos(tau * u * 4)) - 0.03 }, lean: { 0.06 * beat(2)($0) }),
     "cry": .init(area: closeUp(740, top: 34), first: 6),
-    "angry": .init(area: closeUp(560), first: 4, squash: { u in 0.09 * bump(u, 0.70, 0.05) - 0.05 * bump(u, 0.52, 0.06) }),
-    "shock": .init(area: closeUp(600, top: 56), first: 26, squash: { u in 0.10 * bump(u, 0.07, 0.035) - 0.07 * bump(u, 0.15, 0.04) + 0.08 * bump(u, 0.30, 0.035) }),
+    "angry": .init(area: closeUp(610, top: 14), first: 4, squash: { u in 0.15 * bump(u, 0.725, 0.04) - 0.07 * bump(u, 0.50, 0.07) + 0.04 * bump(u, 0.06, 0.04) }),
+    "shock": .init(area: closeUp(700, top: 44), first: 24, squash: { u in 0.10 * bump(u, 0.05, 0.03) - 0.12 * bump(u, 0.14, 0.035) + 0.06 * bump(u, 0.25, 0.03) }, near: { u in 0.06 * smooth((u - 0.07) / 0.05) * (1 - smooth((u - 0.90) / 0.08)) }),
     "judge": .init(area: closeUp(740), first: 44),
     "sulk": .init(area: full, first: 36, squash: { u in -0.03 * bump(u, 0.69, 0.05) + 0.03 * bump(u, 0.78, 0.05) }),
-    "please": .init(area: closeUp(620), first: 10, squash: { 0.012 * beat(4)($0) }),
+    "please": .init(area: closeUp(660), first: 10, near: { u in 0.07 * (bump(u, 0.22, 0.09) + bump(u, 0.50, 0.09)) }),
     "what": .init(area: closeUp(650), first: 16, squash: { u in 0.03 * bump(u, 0.10, 0.03) + 0.03 * bump(u, 0.60, 0.03) }),
-    "lick": .init(area: closeUp(610, top: 60), first: 8, near: { u in 0.12 * (0.5 - 0.5 * cos(tau * u * 2)) }),
+    "lick": .init(area: closeUp(640, top: 60), first: 10, near: { u in let v = (u * 2).truncatingRemainder(dividingBy: 1); return 0.80 * smooth(v / 0.42) * (1 - smooth((v - 0.64) / 0.30)) }),
     "ok": .init(area: closeUp(690), first: 16),
     "blep": .init(area: closeUp(740), first: 10, squash: { 0.008 * beat(1)($0) }),
-    "faint": .init(area: full, first: 40, squash: { u in 0.06 * bump(u, 0.29, 0.025) }),
+    "faint": .init(area: full, first: 48, squash: { u in 0.07 * bump(u, 0.33, 0.02) }),
     "lazy": .init(area: full, first: 36, squash: { 0.012 * beat(1, 0.3)($0) }),
     "sleep": .init(area: .init(x: 10, y: 16, width: 456, height: 470), first: 30, squash: { 0.022 * beat(1, 0.25)($0) }),
     "omw": .init(area: .init(x: 22, y: 30, width: 462, height: 452), first: 4, lean: { _ in 0.05 }, lift: { 10 * abs(beat(1)($0)) - 5 }),
@@ -71,12 +71,6 @@ func smooth(_ x: CGFloat) -> CGFloat { let t = min(max(x, 0), 1); return t * t *
 func at(_ c: CGContext, _ p: CGPoint, _ size: CGFloat, _ turn: CGFloat = 0, _ draw: () -> Void) {
     guard size > 0.10 else { return }; c.saveGState(); c.translateBy(x: p.x, y: p.y); c.rotate(by: turn); c.scaleBy(x: size, y: size); draw(); c.restoreGState()
 }
-func heart(_ c: CGContext, _ p: CGPoint, _ size: CGFloat, _ turn: CGFloat = 0, _ hex: UInt32 = 0xF2547D) {
-    at(c, p, size, turn) {
-        let h = CGMutablePath(); h.move(to: .init(x: 0, y: 26)); h.addCurve(to: .init(x: 0, y: -12), control1: .init(x: -44, y: -2), control2: .init(x: -22, y: -40)); h.addCurve(to: .init(x: 0, y: 26), control1: .init(x: 22, y: -40), control2: .init(x: 44, y: -2))
-        c.addPath(h); c.setFillColor(color(hex)); c.fillPath(); c.setFillColor(color(0xFFFFFF, 0.55)); c.fillEllipse(in: .init(x: -18, y: -17, width: 10, height: 8))
-    }
-}
 func drop(_ c: CGContext, _ p: CGPoint, _ size: CGFloat, _ turn: CGFloat = 0) {
     at(c, p, size, turn) {
         let d = CGMutablePath(); d.move(to: .init(x: 0, y: -20)); d.addCurve(to: .init(x: 0, y: 14), control1: .init(x: -5, y: -8), control2: .init(x: -22, y: 14)); d.addCurve(to: .init(x: 0, y: -20), control1: .init(x: 22, y: 14), control2: .init(x: 5, y: -8))
@@ -95,14 +89,10 @@ for k in 0..<count {
     let art = canvas { c in
         c.saveGState(); c.concatenate(T); put(frames[i], .init(x: 0, y: 0, width: frames[i].width, height: frames[i].height), c); c.restoreGState()
         switch name {
-        case "love":                                                    // one tiny heart
-            let v = (u + 0.72).truncatingRemainder(dividingBy: 1); heart(c, .init(x: 452 + 7 * sin(v * 8), y: 150 - 78 * v), 0.80 * smooth(v * 5) * smooth((1 - v) * 4), 0.15)
         case "cry":                                                     // tears well up and roll down
             for (s, f) in [(-1.0, 0.0), (1.0, 0.42)] as [(CGFloat, CGFloat)] {
                 let v = (u + f).truncatingRemainder(dividingBy: 1), roll = max(0, (v - 0.35) / 0.65), p = face(s * (0.50 + 0.10 * sin(roll * 2.2)), 0.17 + 1.05 * roll * roll); drop(c, p, d / 150 * smooth(v * 3.2) * smooth((1 - v) * 7), -s * 0.10)
             }
-        case "sleep":                                                   // a small bubble that breathes along
-            let q = P["Tongue2"]!, r = 7 + 13 * (0.5 - 0.5 * cos(tau * u)); at(c, .init(x: q.x + 50 + r * 0.9, y: q.y - 30 - r * 0.3), 1) { c.setFillColor(color(0xC9EAFB, 0.75)); c.fillEllipse(in: .init(x: -r, y: -r, width: 2 * r, height: 2 * r)); c.setStrokeColor(color(0x8CCBEA)); c.setLineWidth(2); c.strokeEllipse(in: .init(x: -r, y: -r, width: 2 * r, height: 2 * r)); c.setFillColor(color(0xFFFFFF, 0.9)); c.fillEllipse(in: .init(x: -r * 0.5, y: -r * 0.55, width: r * 0.35, height: r * 0.35)) }
         default: break
         }
     }

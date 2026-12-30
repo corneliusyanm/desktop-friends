@@ -14,8 +14,8 @@ i=0; for n in "${names[@]}"; do i=$((i + 1)); one "$(printf %02d $i)" "$n" & whi
 
 # The pack file for the Sticker Maker apps: a zip with the name, the author, the icon and the stickers.
 ffmpeg -y -loglevel error -i "$in/hi/000.png" -vf "crop=452:452:0:24,scale=96:96:flags=lanczos" -frames:v 1 "$out/cover.png"
-printf 'Corgi\n' > "$out/title.txt"; printf 'Desktop Friends\n' > "$out/author.txt"
-rm -f "$out/Corgi.wastickers"; (cd "$out" && zip -q -j Corgi.wastickers title.txt author.txt cover.png stickers/*.webp && rm title.txt author.txt)
+printf 'Byul the Corgi\n' > "$out/title.txt"; printf 'Desktop Friends\n' > "$out/author.txt"
+rm -f "$out/Byul-the-Corgi.wastickers"; (cd "$out" && zip -q -j Byul-the-Corgi.wastickers title.txt author.txt cover.png stickers/*.webp && rm title.txt author.txt)
 
 bad=0
 for f in "$out"/stickers/*.webp; do
@@ -23,5 +23,5 @@ for f in "$out"/stickers/*.webp; do
   ok=yes; grep -q "Canvas size 512 x 512" <<< "$info" && [ "$size" -le 500000 ] && [ "$frames" -gt 1 ] && [ "$ms" -le 10000 ] || { ok=NO; bad=1; }
   printf '%-18s %4d KB  %2d frames  %4.1f s  ok: %s\n' "$(basename "$f")" $((size / 1024)) "$frames" "$(bc <<< "scale=2; $ms / 1000")" "$ok"
 done
-echo "icon $(sips -g pixelWidth "$out/cover.png" | awk '/pixelWidth/ {print $2}') px, $(stat -f %z "$out/cover.png") B; pack $(ls "$out"/stickers/*.webp | wc -l | tr -d ' ') stickers, $(($(stat -f %z "$out/Corgi.wastickers") / 1024)) KB"
+echo "icon $(sips -g pixelWidth "$out/cover.png" | awk '/pixelWidth/ {print $2}') px, $(stat -f %z "$out/cover.png") B; pack $(ls "$out"/stickers/*.webp | wc -l | tr -d ' ') stickers, $(($(stat -f %z "$out/Byul-the-Corgi.wastickers") / 1024)) KB"
 exit $bad
